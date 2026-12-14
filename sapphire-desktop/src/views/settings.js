@@ -8,10 +8,10 @@ export async function renderSettings() {
   const root = newPage('RBAC & Policies');
   root.innerHTML = loading();
 
-  let zones; let depts; let shifts; let staff;
+  let zones; let depts; let shifts; let staff; let wt;
   try {
-    [{ geofences: zones }, { departments: depts }, { shifts }, { employees: staff }] = await Promise.all([
-      get('/geofences'), get('/departments'), get('/shifts'), get('/employees', { status: 'active' }),
+    [{ geofences: zones }, { departments: depts }, { shifts }, { employees: staff }, wt] = await Promise.all([
+      get('/geofences'), get('/departments'), get('/shifts'), get('/employees', { status: 'active' }), get('/settings/work-time'),
     ]);
   } catch (err) { root.innerHTML = errorBlock(err); root.querySelector('[data-action="retry"]').onclick = renderSettings; return; }
 
@@ -48,6 +48,19 @@ export async function renderSettings() {
       </section>
 
       <section class="lg:col-span-8 flex flex-col gap-6">
+        <form id="work-time" class="${C.card} p-5 flex flex-col gap-4" novalidate>
+          <header class="flex items-center justify-between gap-3 pb-3 border-b border-light-outline-variant">
+            <div class="flex items-center gap-2">${icon('schedule', 'text-[20px] text-light-primary-container')}<h2 class="font-title text-title-md">Working Hours &amp; Late Policy</h2></div>
+            <span class="font-mono text-mono-sm text-light-on-surface-variant">Applies to everyone</span>
+          </header>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            ${field('Office start time', input('start_time', { type: 'time', value: wt.start_time }), { required: true })}
+            ${field('Office end time', input('end_time', { type: 'time', value: wt.end_time }), { required: true, hint: 'Checking out before this counts as leaving early.' })}
+            ${field('Grace period (minutes)', input('grace_minutes', { type: 'number', value: wt.grace_minutes, mono: true, attrs: 'min="0" max="240"' }), { required: true })}
+          </div>
+          <p id="wt-summary" class="${C.hint}"></p>
+          <div class="flex justify-end"><button type="submit" class="${C.btnPrimarySm}">${icon('save', 'text-[18px]')}Save Working Hours</button></div>
+        </form>
         <article class="${C.card} overflow-hidden">
           <div class="p-5 border-b border-light-outline-variant flex items-center justify-between gap-3">
             <div class="flex items-center gap-2">${icon('my_location', 'text-[20px] text-light-primary-container')}<h2 class="font-title text-title-md">Geofence Zones</h2></div>
@@ -93,6 +106,23 @@ export async function renderSettings() {
         </div>
       </section>
     </div>`;
+
+  const wtForm = root.querySelector('#work-time');
+  const wtSummary = () => {
+    const d = formData(wtForm);
+    const [h, m] = (d.start_time || '00:00').split(':').map(Number);
+    const late = new Date(2000, 0, 1, h, m + Number(d.grace_minutes || 0));
+    root.querySelector('#wt-summary').textContent = `Check-ins up to ${fmtTime(`${String(late.getHours()).padStart(2, '0')}:${String(late.getMinutes()).padStart(2, '0')}`)} are on time; later is late (1 point). Late + leaving before ${fmtTime(d.end_time || '00:00')} = 2 points. 5 points in a row deduct 1 day of salary.`;
+  };
+  wtForm.addEventListener('input', wtSummary);
+  wtSummary();
+  wtForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const d = formData(wtForm);
+    await withBusy(wtForm.querySelector('[type=submit]'), async () => {
+      try { const r = await put('/settings/work-time', { ...d, grace_minutes: Number(d.grace_minutes), shift_id: wt.shift_id }); toast(r.message); await loadLookups(); renderSettings(); } catch (err) { showErrors(wtForm, err); }
+    });
+  });
 
   const data = { zone: zones, dept: depts, shift: shifts };
   const find = (kind, id) => data[kind].find((x) => String(x.id) === String(id));

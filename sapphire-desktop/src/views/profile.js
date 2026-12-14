@@ -125,9 +125,9 @@ async function renderProfile({ id = null, self = false }) {
             ['Gross Salary', esc(fmtMoney(u.gross_salary)), true],
             ['Recurring Allowance', esc(fmtMoney(u.recurring_allowance)), true],
             ['Total Earnings', `<b>${esc(fmtMoney(total || null))}</b>`, true],
-            ...(data.attendance_exempt ? [] : [['Late Streak', `${pq.late_streak} / ${pq.threshold} days`, true], ['Late Deductions (this month)', pq.deducted_days ? `<span class="text-light-error">− ${esc(fmtMoney(pq.deducted_amount))} (${pq.deducted_days} day${pq.deducted_days === 1 ? '' : 's'})</span>` : 'None', true]]),
+            ...(data.attendance_exempt ? [] : [['Late Points', `${pq.late_streak} / ${pq.threshold}`, true], ['Late Deductions (this month)', pq.deducted_days ? `<span class="text-light-error">− ${esc(fmtMoney(pq.deducted_amount))} (${pq.deducted_days} day${pq.deducted_days === 1 ? '' : 's'})</span>` : 'None', true]]),
           ])}
-          ${data.attendance_exempt ? '' : `<p class="${C.hint}">${pq.threshold} consecutive late check-ins deduct 1 day of salary (gross ÷ 30).</p>`}
+          ${data.attendance_exempt ? '' : `<p class="${C.hint}">Late = 1 point, late + early check-out = 2 points. ${pq.threshold} points in a row deduct 1 day of salary (gross ÷ 30).</p>`}
         </article>
         <article class="${C.card} p-5 flex flex-col gap-3">
           <header class="flex items-center gap-2 pb-2 border-b border-light-outline-variant">${icon('account_balance', 'text-[20px] text-light-primary-container')}<h2 class="font-title text-title-md">Payment Method</h2></header>

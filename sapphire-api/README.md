@@ -15,6 +15,16 @@ Secure REST API for the Sapphire EMS desktop app. Laravel 12 + Sanctum bearer to
 
 MySQL settings live in `.env` (`DB_DATABASE=sapphire_ems`, `DB_USERNAME=root`, empty password = XAMPP default).
 
+## Web app
+
+The same interface as the desktop app runs in the browser at **`/app/`** (e.g. `http://127.0.0.1:8000/app/`). It is built from `../sapphire-desktop` with `build-web.bat` into `public/app`. It signs in with a secure session cookie.
+
+## Forgot password
+
+Sign-in screen → **Forgot password?** → a 6-digit code is emailed (valid 15 minutes, 5 attempts).
+Locally (`MAIL_MAILER=log`, `MAIL_LOG_CHANNEL=mail`) the email is written to `storage/logs/mail.log` instead of being sent.
+On the live server set real SMTP details in `.env` (see `.env.example`).
+
 ## Updating an existing install
 
 After pulling new code, double-click **`update-database.bat`** (runs `php artisan migrate`). Existing data is kept.
@@ -33,7 +43,10 @@ After pulling new code, double-click **`update-database.bat`** (runs `php artisa
 - Annual leave 12 days/yr, sick leave 10 days/yr. Unused **sick** leave carries over to next year.
 - Sick leave of more than 2 consecutive days requires a medical document.
 - Shift 12:00 PM – 8:00 PM; grace until 12:20 PM; later check-ins are late.
-- 5 consecutive late check-ins = 1 day salary deducted (gross ÷ 30), recorded automatically.
+- Late points: late check-in = 1 point, late check-in + early check-out = 2 points. 5 points in a row = 1 day salary deducted (gross ÷ 30). An on-time day resets the count.
+- Work From Home and Half Day: every 2 of them (any dates, any mix) use 1 Annual Leave day; with no annual leave left, 1 day salary is deducted. Approved by HR.
+- Outside the geofence the apps offer a Work From Home request; once approved, the employee can check in from anywhere that day.
+- Super Admin sets office hours and the grace period in RBAC & Policies → Working Hours.
 - Office geofence 31.4455196, 74.2959531 with a 50 m radius. Check-in / check-out outside it is rejected (not recorded).
 
 ## Accounts (`reset-database.bat`)

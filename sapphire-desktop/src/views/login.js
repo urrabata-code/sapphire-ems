@@ -1,7 +1,7 @@
 import logoUrl from '../assets/logo-wide.png';
 import markUrl from '../assets/mark.png';
-import { login, testConnection } from '../api.js';
-import { C, esc, icon, field, input, showErrors, withBusy, toast } from '../ui.js';
+import { login, testConnection, getConfig, publicPost } from '../api.js';
+import { C, esc, icon, field, input, showErrors, withBusy, toast, openModal, formData } from '../ui.js';
 
 export function renderLogin(app, { message, onSuccess }) {
   document.title = 'Sign in — Sapphire EMS';
@@ -44,10 +44,11 @@ export function renderLogin(app, { message, onSuccess }) {
             </div>
           </label>
           <button type="submit" class="${C.btnPrimary} w-full py-3">${icon('login', 'text-[20px]')}<span>Sign in</span></button>
+          <button type="button" data-action="forgot" class="self-center font-label text-label-md text-light-primary-container hover:underline">Forgot password?</button>
         </form>
         <div class="flex items-center justify-between">
           <span id="api-status" class="inline-flex items-start gap-1.5 font-mono text-mono-sm text-light-on-surface-variant"></span>
-          <span class="font-mono text-mono-sm text-light-outline">ems.sapphiretechnologies.us</span>
+          <span id="api-host" class="font-mono text-mono-sm text-light-outline"></span>
         </div>
       </div>
     </section>
@@ -68,6 +69,8 @@ export function renderLogin(app, { message, onSuccess }) {
     }
   }
   checkServer();
+  getConfig().then((c) => { app.querySelector('#api-host').textContent = new URL(c.api_base_url).host; }).catch(() => {});
+  app.querySelector('[data-action="forgot"]').addEventListener('click', () => forgotPassword(form.elements.login.value.includes('@') ? form.elements.login.value.trim() : ''));
 
   app.querySelector('[data-toggle-pw]').addEventListener('click', (e) => {
     const pw = form.elements.password;
@@ -89,5 +92,62 @@ export function renderLogin(app, { message, onSuccess }) {
         showErrors(form, err);
       }
     });
+  });
+}
+
+/** Two steps: email → 6-digit code + new password. Works the same in the desktop and web apps. */
+function forgotPassword(prefill = '') {
+  openModal({
+    title: 'Reset your password',
+    subtitle: 'We will email you a 6-digit code.',
+    width: 'max-w-md',
+    body: `<form data-step="1" class="flex flex-col gap-4" novalidate>
+        ${field('Work email', input('email', { type: 'email', value: prefill, placeholder: 'name@sapphiretechnologies.us', attrs: 'autocomplete="email"' }), { required: true })}
+        <div class="flex justify-end gap-3 pt-4 border-t border-light-outline-variant">
+          <button type="button" data-close class="${C.btnSecondarySm}">Cancel</button>
+          <button type="submit" class="${C.btnPrimarySm}">${icon('mail', 'text-[18px]')}Send code</button>
+        </div>
+      </form>
+      <form data-step="2" class="hidden flex-col gap-4" novalidate>
+        <p data-sent class="${C.hint}"></p>
+        ${field('6-digit code', input('code', { placeholder: '123456', mono: true, attrs: 'inputmode="numeric" maxlength="6" autocomplete="one-time-code"' }), { required: true })}
+        ${field('New password', input('password', { type: 'password', attrs: 'autocomplete="new-password"' }), { required: true, hint: 'At least 8 characters with letters and numbers.' })}
+        ${field('Confirm new password', input('password_confirmation', { type: 'password', attrs: 'autocomplete="new-password"' }), { required: true })}
+        <div class="flex justify-between gap-3 pt-4 border-t border-light-outline-variant">
+          <button type="button" data-resend class="font-label text-label-md text-light-primary-container hover:underline">Send a new code</button>
+          <button type="submit" class="${C.btnPrimarySm}">${icon('lock_reset', 'text-[18px]')}Change password</button>
+        </div>
+      </form>`,
+    onMount: ({ el, close }) => {
+      const f1 = el.querySelector('[data-step="1"]');
+      const f2 = el.querySelector('[data-step="2"]');
+      let email = '';
+      const send = async (btn) => withBusy(btn, async () => {
+        try {
+          const r = await publicPost('/auth/forgot-password', { email });
+          f1.classList.add('hidden');
+          f2.classList.remove('hidden'); f2.classList.add('flex');
+          f2.querySelector('[data-sent]').textContent = `${r.message} Check ${email}.`;
+          f2.elements.code.focus();
+        } catch (err) { showErrors(f1, err); }
+      });
+      f1.addEventListener('submit', (e) => {
+        e.preventDefault();
+        email = f1.elements.email.value.trim();
+        if (!email) { showErrors(f1, { errors: { email: ['Enter your work email.'] } }); return; }
+        send(f1.querySelector('[type=submit]'));
+      });
+      f2.querySelector('[data-resend]').addEventListener('click', (e) => send(e.currentTarget));
+      f2.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        await withBusy(f2.querySelector('[type=submit]'), async () => {
+          try {
+            const r = await publicPost('/auth/reset-password', { email, ...formData(f2) });
+            toast(r.message, 'success', 6000);
+            close();
+          } catch (err) { showErrors(f2, err); }
+        });
+      });
+    },
   });
 }

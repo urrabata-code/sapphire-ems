@@ -39,11 +39,17 @@ class DatabaseSeeder extends Seeder
         $office = Geofence::create(['name' => 'Sapphire Office — Lahore', 'address' => 'Lahore, Pakistan', 'latitude' => 31.4455196, 'longitude' => 74.2959531, 'radius_m' => 50, 'grace_minutes' => 20]);
         Geofence::create(['name' => 'Remote Exempt', 'address' => 'Anywhere', 'radius_m' => 50000, 'grace_minutes' => 20, 'is_remote_exempt' => true]);
 
+        // Migrations pre-insert WFH / Half Day for existing installs; recreate in display order.
+        LeaveType::whereIn('code', ['wfh', 'half_day'])->delete();
         $annual = LeaveType::create(['name' => 'Annual Leave', 'code' => 'annual', 'days_per_year' => 12, 'unit_label' => '/ yr', 'tag_label' => 'Paid',
-            'description' => '12 days per year. Approved by HR Manager. 48h advance notice required. No carry-over.', 'notice_hours' => 48, 'carry_over_max' => 0]);
+            'description' => '12 days per year. Approved by HR Manager. 48h advance notice required. Every 2 Work From Home / Half Days also use 1 annual day.', 'notice_hours' => 48, 'carry_over_max' => 0]);
         $sick = LeaveType::create(['name' => 'Sick Leave', 'code' => 'sick', 'days_per_year' => 10, 'unit_label' => '/ yr', 'tag_label' => 'Paid',
             'description' => '10 days per year. Approved by your Team Lead. Medical document required for more than 2 consecutive days. Unused days carry over to next year.',
             'requires_document_after_days' => 3, 'carry_over_max' => 365]);
+        LeaveType::create(['name' => 'Work From Home', 'code' => 'wfh', 'days_per_year' => 0, 'unit_label' => 'per day', 'tag_label' => 'WFH',
+            'description' => 'Approved by HR Manager. Every 2 Work From Home / Half Days (not necessarily consecutive) count as 1 Annual Leave day; with no annual leave left, 1 day salary is deducted.']);
+        LeaveType::create(['name' => 'Half Day', 'code' => 'half_day', 'days_per_year' => 0, 'unit_label' => 'per half day', 'tag_label' => 'Half',
+            'description' => 'Approved by HR Manager. Every 2 Half Days / Work From Home days (not necessarily consecutive) count as 1 Annual Leave day; with no annual leave left, 1 day salary is deducted.']);
 
         $base = ['shift_id' => $shift->id, 'geofence_id' => $office->id, 'status' => 'active', 'hire_date' => '2025-01-01', 'joining_date' => '2025-01-01', 'address' => 'Lahore, Pakistan'];
 

@@ -13,7 +13,14 @@ class EnsureActiveAccount
         $user = $request->user();
 
         if ($user && $user->status !== 'active') {
-            $user->currentAccessToken()?->delete();
+            $token = $user->currentAccessToken();
+            if ($token instanceof \Laravel\Sanctum\PersonalAccessToken) {
+                $token->delete();
+            }
+            if ($request->hasSession()) {
+                \Illuminate\Support\Facades\Auth::guard('web')->logout();
+                $request->session()->invalidate();
+            }
 
             return response()->json(['message' => 'This account has been deactivated. Contact HR.'], 403);
         }

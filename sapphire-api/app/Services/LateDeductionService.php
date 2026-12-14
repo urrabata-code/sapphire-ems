@@ -8,14 +8,21 @@ use App\Models\User;
 use Illuminate\Support\Collection;
 
 /**
- * Company rule: 5 consecutive late check-ins = 1 day of salary deducted.
- * "Consecutive" = the employee's consecutive attendance days (an on-time day breaks
- * the streak). Late days that already triggered a deduction are not counted again.
+ * Company rule: 5 late points in a row = 1 day of salary deducted.
+ *  - late check-in                         = 1 point
+ *  - late check-in + early check-out        = 2 points
+ * An on-time (or work-from-home) day resets the count. Days already used for a
+ * deduction are not counted again.
  */
 class LateDeductionService
 {
-    public const STREAK = 5;
+    public const STREAK = 5;          // points that trigger a deduction
     public const DAYS_PER_MONTH = 30; // daily rate = gross monthly salary / 30
+
+    public static function pointsFor(Attendance $rec): int
+    {
+        return $rec->status === 'late' ? 1 + ($rec->early_leave ? 1 : 0) : 0;
+    }
 
     /** Late records forming the current, not-yet-deducted streak (newest first). */
     public static function currentStreak(User $user): Collection
@@ -37,11 +44,20 @@ class LateDeductionService
         return $streak;
     }
 
-    /** Call after a late check-in. Creates a deduction when the streak reaches 5. */
+    public static function points(User $user): int
+    {
+        return (int) self::currentStreak($user)->sum(fn ($r) => self::pointsFor($r));
+    }
+
+    /** Call after a late check-in or an early check-out. Creates a deduction at 5 points. */
     public static function apply(User $user): ?SalaryDeduction
     {
+        if ($user->isSuperAdmin()) {
+            return null;
+        }
         $streak = self::currentStreak($user);
-        if ($streak->count() < self::STREAK) {
+        $points = (int) $streak->sum(fn ($r) => self::pointsFor($r));
+        if ($points < self::STREAK) {
             return null;
         }
 
@@ -55,7 +71,7 @@ class LateDeductionService
             'month' => $last->format('Y-m'),
             'days' => 1,
             'amount' => $daily,
-            'reason' => self::STREAK.' consecutive late check-ins ('.$first->format('d M').' – '.$last->format('d M Y').')',
+            'reason' => self::STREAK.' late points ('.$first->format('d M').' – '.$last->format('d M Y').')',
         ]);
         Attendance::whereIn('id', $streak->pluck('id'))->update(['salary_deduction_id' => $deduction->id]);
 
@@ -72,7 +88,7 @@ class LateDeductionService
         $rows = SalaryDeduction::where('user_id', $user->id)->where('month', $month)->orderByDesc('deduction_date')->get();
 
         return [
-            'late_streak' => self::currentStreak($user)->count(),
+            'late_streak' => self::points($user),
             'threshold' => self::STREAK,
             'month' => $month,
             'deducted_days' => (float) $rows->sum('days'),

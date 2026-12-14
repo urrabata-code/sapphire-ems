@@ -13,12 +13,16 @@ use App\Http\Controllers\Api\LeaveRequestController;
 use App\Http\Controllers\Api\LeaveTypeController;
 use App\Http\Controllers\Api\LookupController;
 use App\Http\Controllers\Api\NotificationController;
+use App\Http\Controllers\Api\PasswordResetController;
+use App\Http\Controllers\Api\WorkTimeController;
 use App\Http\Controllers\Api\ShiftController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->group(function () {
     Route::get('/health', fn () => ['status' => 'ok', 'time' => now()->toIso8601String()]);
     Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:login');
+    Route::post('/auth/forgot-password', [PasswordResetController::class, 'sendCode'])->middleware('throttle:3,1');
+    Route::post('/auth/reset-password', [PasswordResetController::class, 'reset'])->middleware('throttle:10,1');
 
     Route::middleware(['auth:sanctum', 'active', 'throttle:api'])->group(function () {
         // ---- Every signed-in user -------------------------------------------------
@@ -69,6 +73,8 @@ Route::prefix('v1')->group(function () {
 
         // ---- Super Admin only (system configuration) ----------------------------
         Route::middleware('role:superadmin')->group(function () {
+            Route::get('/settings/work-time', [WorkTimeController::class, 'show']);
+            Route::put('/settings/work-time', [WorkTimeController::class, 'update']);
             Route::post('/geofences', [GeofenceController::class, 'store']);
             Route::put('/geofences/{geofence}', [GeofenceController::class, 'update']);
             Route::delete('/geofences/{geofence}', [GeofenceController::class, 'destroy']);

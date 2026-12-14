@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Event;
 use App\Models\LeaveRequest;
 use App\Models\LeaveType;
+use App\Models\SalaryDeduction;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonPeriod;
@@ -87,10 +88,41 @@ class LeaveService
             ->filter(fn ($r) => (int) $r->leave_type_id === $typeId && (int) $r->yr === $y && $r->status === $status)
             ->sum('total');
 
+        $charged = (float) LeaveRequest::where('user_id', $user->id)->where('status', 'approved')
+            ->whereYear('start_date', $year)->sum('annual_days_charged');
+        $unitRows = LeaveRequest::with('leaveType')->where('user_id', $user->id)->whereYear('start_date', $year)
+            ->whereIn('status', ['approved', 'pending'])
+            ->whereHas('leaveType', fn ($q) => $q->whereIn('code', LeaveRequest::UNIT_TYPES))->get();
+        $unitsApproved = (float) $unitRows->where('status', 'approved')->sum(fn ($r) => LeaveRequest::unitsFor($r->leaveType->code, $r->days));
+        $unitsPending = (float) $unitRows->where('status', 'pending')->sum(fn ($r) => LeaveRequest::unitsFor($r->leaveType->code, $r->days));
+        $salaryCharged = (float) $unitRows->where('status', 'approved')->sum('salary_days_charged');
+
         $startYear = self::carryStartYear();
         $joined = ($user->joining_date ?? $user->hire_date ?? $user->created_at)?->year ?? $year;
 
-        return $types->map(function (LeaveType $t) use ($user, $year, $usedIn, $startYear, $joined) {
+        return $types->map(function (LeaveType $t) use ($user, $year, $usedIn, $startYear, $joined, $charged, $unitRows, $unitsApproved, $unitsPending, $salaryCharged) {
+            if (in_array($t->code, LeaveRequest::UNIT_TYPES, true)) {
+                $mine = $unitRows->filter(fn ($r) => $r->leave_type_id === $t->id);
+
+                return [
+                    'leave_type_id' => $t->id,
+                    'code' => $t->code,
+                    'name' => $t->name,
+                    'tag_label' => $t->tag_label,
+                    'description' => $t->description,
+                    'notice_hours' => 0,
+                    'requires_document_after_days' => null,
+                    'is_unit' => true,
+                    'used' => (float) $mine->where('status', 'approved')->sum('days'),
+                    'pending' => (float) $mine->where('status', 'pending')->sum('days'),
+                    'units_used' => (float) $mine->where('status', 'approved')->sum(fn ($r) => LeaveRequest::unitsFor($t->code, $r->days)),
+                    'combined_units' => $unitsApproved,
+                    'combined_pending_units' => $unitsPending,
+                    'annual_days_charged' => $charged,
+                    'salary_days_charged' => $salaryCharged,
+                    'quota' => null, 'remaining' => null, 'available' => null, 'base_quota' => null, 'carried_over' => 0,
+                ];
+            }
             $base = self::quotaFor($user, $t);
 
             $carried = 0.0;
@@ -104,6 +136,8 @@ class LeaveService
             $quota = $base + $carried;
             $approved = $usedIn($t->id, $year, 'approved');
             $pending = $usedIn($t->id, $year, 'pending');
+            $fromUnits = $t->code === 'annual' ? $charged : 0.0;
+            $approved += $fromUnits;
 
             return [
                 'leave_type_id' => $t->id,
@@ -115,6 +149,8 @@ class LeaveService
                 'requires_document_after_days' => $t->requires_document_after_days,
                 'base_quota' => $base,
                 'carried_over' => $carried,
+                'is_unit' => false,
+                'used_by_wfh_half_day' => $fromUnits,
                 'quota' => $quota,
                 'used' => $approved,
                 'pending' => $pending,
@@ -163,8 +199,12 @@ class LeaveService
     public static function evaluate(User $user, array $input, ?int $ignoreRequestId = null): array
     {
         $type = LeaveType::findOrFail($input['leave_type_id']);
+        $isUnit = in_array($type->code, LeaveRequest::UNIT_TYPES, true);
         $duration = $input['duration_type'] ?? 'full';
-        $calc = self::workingDays($input['start_date'], $input['end_date'], $duration);
+        if ($type->code !== 'half_day' && $duration !== 'full') {
+            $duration = 'full'; // half days have their own leave type now
+        }
+        $calc = self::workingDays($input['start_date'], $input['end_date'], $type->code === 'half_day' && $duration === 'full' ? 'first_half' : $duration);
         $days = $calc['days'];
 
         $balance = collect(self::balances($user))->firstWhere('leave_type_id', $type->id);
@@ -179,8 +219,13 @@ class LeaveService
             ? ['ok' => true, 'key' => 'days', 'label' => "{$days} working day(s) requested"]
             : ['ok' => false, 'key' => 'days', 'label' => 'Selected dates contain no working days'];
 
-        if ($duration !== 'full' && $input['start_date'] !== $input['end_date']) {
-            $checks[] = ['ok' => false, 'key' => 'half_day', 'label' => 'Half-day leave must start and end on the same date'];
+        if ($type->code === 'half_day') {
+            if ($duration === 'full') {
+                $checks[] = ['ok' => false, 'key' => 'half_day', 'label' => 'Choose the first or second half of the day'];
+            }
+            if ($input['start_date'] !== $input['end_date']) {
+                $checks[] = ['ok' => false, 'key' => 'half_day', 'label' => 'A half day must start and end on the same date'];
+            }
         }
 
         if ($type->notice_hours > 0) {
@@ -190,9 +235,15 @@ class LeaveService
                 : ['ok' => false, 'key' => 'notice', 'label' => "Requires {$type->notice_hours} hours advance notice"];
         }
 
-        $checks[] = $days <= $available
-            ? ['ok' => true, 'key' => 'balance', 'label' => "Sufficient {$type->name} balance"]
-            : ['ok' => false, 'key' => 'balance', 'label' => "Insufficient {$type->name} balance ({$available} day(s) available)"];
+        $conversion = null;
+        if ($isUnit) {
+            $conversion = self::previewConversion($user, $type, $days, $ignoreRequestId);
+            $checks[] = ['ok' => true, 'key' => 'units', 'label' => $conversion['label']];
+        } else {
+            $checks[] = $days <= $available
+                ? ['ok' => true, 'key' => 'balance', 'label' => "Sufficient {$type->name} balance"]
+                : ['ok' => false, 'key' => 'balance', 'label' => "Insufficient {$type->name} balance ({$available} day(s) available)"];
+        }
 
         // Document rule uses calendar-consecutive days of the absence (e.g. sick > 2 days).
         $calendarDays = CarbonImmutable::parse($input['start_date'])->diffInDays(CarbonImmutable::parse($input['end_date'])) + 1;
@@ -221,7 +272,7 @@ class LeaveService
         } elseif ($type->requires_document_after_days) {
             $summaryParts[] = $calendarDays >= $type->requires_document_after_days ? 'Medical document attached' : 'No document needed';
         }
-        $summaryParts[] = 'Balance OK';
+        $summaryParts[] = $isUnit ? $conversion['short'] : 'Balance OK';
 
         return [
             'ok' => $ok,
@@ -233,6 +284,79 @@ class LeaveService
             'checks' => $checks,
             'summary' => implode(' · ', $summaryParts),
             'approver_label' => self::approverLabel($user, $type),
+            'is_unit' => $isUnit,
+            'duration_type' => $duration,
         ];
+    }
+
+    /** Approved WFH + Half Day units for a user in a year (optionally excluding one request). */
+    public static function approvedUnits(User $user, int $year, ?int $exceptId = null): float
+    {
+        return (float) LeaveRequest::with('leaveType')->where('user_id', $user->id)->where('status', 'approved')
+            ->whereYear('start_date', $year)
+            ->when($exceptId, fn ($q) => $q->whereKeyNot($exceptId))
+            ->whereHas('leaveType', fn ($q) => $q->whereIn('code', LeaveRequest::UNIT_TYPES))
+            ->get()->sum(fn ($r) => LeaveRequest::unitsFor($r->leaveType->code, $r->days));
+    }
+
+    private static function annualRemaining(User $user): float
+    {
+        $annual = collect(self::balances($user))->firstWhere('code', 'annual');
+
+        return (float) ($annual['remaining'] ?? 0);
+    }
+
+    /** What approving this WFH / Half Day request would cost (shown before submitting). */
+    public static function previewConversion(User $user, LeaveType $type, float $days, ?int $ignoreRequestId = null): array
+    {
+        $units = LeaveRequest::unitsFor($type->code, $days);
+        $prev = self::approvedUnits($user, (int) now()->year, $ignoreRequestId);
+        $pairs = (int) (floor(($prev + $units) / 2) - floor($prev / 2));
+        $toAnnual = (int) min($pairs, floor(self::annualRemaining($user)));
+        $toSalary = $pairs - $toAnnual;
+
+        $label = 'Counts as '.($units == 1 ? '1 unit' : "{$units} units").' (you have '.$prev.' approved this year). Every 2 Work From Home / Half Days = 1 Annual Leave day.';
+        if ($toAnnual > 0) {
+            $label .= " On approval this uses {$toAnnual} Annual Leave day(s).";
+        }
+        if ($toSalary > 0) {
+            $label .= " No Annual Leave left — {$toSalary} day(s) salary will be deducted.";
+        }
+
+        return ['label' => $label, 'short' => $toSalary ? "{$toSalary}d salary" : ($toAnnual ? "{$toAnnual}d from annual" : 'Unit recorded'), 'to_annual' => $toAnnual, 'to_salary' => $toSalary];
+    }
+
+    /** Called when a WFH / Half Day request is approved: convert completed pairs to annual days or salary. */
+    public static function chargeUnits(LeaveRequest $request): void
+    {
+        $request->loadMissing(['leaveType', 'user']);
+        if (! in_array($request->leaveType->code, LeaveRequest::UNIT_TYPES, true)) {
+            return;
+        }
+        $user = $request->user;
+        $year = (int) $request->start_date->year;
+        $units = LeaveRequest::unitsFor($request->leaveType->code, $request->days);
+        $prev = self::approvedUnits($user, $year, $request->id);
+        $pairs = (int) (floor(($prev + $units) / 2) - floor($prev / 2));
+        if ($pairs <= 0) {
+            return;
+        }
+
+        $toAnnual = (int) min($pairs, floor(self::annualRemaining($user)));
+        $toSalary = $pairs - $toAnnual;
+        $request->update(['annual_days_charged' => $toAnnual, 'salary_days_charged' => $toSalary]);
+
+        if ($toSalary > 0) {
+            $daily = round(((float) $user->gross_salary) / LateDeductionService::DAYS_PER_MONTH, 2);
+            SalaryDeduction::create([
+                'user_id' => $user->id,
+                'deduction_date' => $request->start_date->toDateString(),
+                'month' => $request->start_date->format('Y-m'),
+                'days' => $toSalary,
+                'amount' => round($daily * $toSalary, 2),
+                'reason' => "Work From Home / Half Day with no Annual Leave left ({$request->leaveType->name}, ".$request->start_date->format('d M Y').')',
+            ]);
+            Notifier::user($user->id, 'Salary deduction: '.$toSalary.' day', 'Your Work From Home / Half Day was counted against salary because no Annual Leave is left.', 'leave');
+        }
     }
 }

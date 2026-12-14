@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Attendance;
 use App\Models\Event;
+use App\Models\LeaveRequest;
 use App\Models\User;
 use App\Models\SalaryDeduction;
 use App\Services\Geo;
@@ -15,6 +16,19 @@ use Illuminate\Validation\ValidationException;
 
 class AttendanceController extends Controller
 {
+    /** 'approved' | 'pending' | null — Work From Home request covering today. */
+    private function wfhToday(User $user): ?string
+    {
+        $status = LeaveRequest::where('user_id', $user->id)
+            ->whereIn('status', ['approved', 'pending'])
+            ->whereDate('start_date', '<=', today())->whereDate('end_date', '>=', today())
+            ->whereHas('leaveType', fn ($q) => $q->where('code', 'wfh'))
+            ->orderByRaw("CASE WHEN status = 'approved' THEN 0 ELSE 1 END")
+            ->value('status');
+
+        return $status ?: null;
+    }
+
     private function todayContext(User $user): array
     {
         $user->loadMissing(['geofence', 'shift']);
@@ -28,6 +42,7 @@ class AttendanceController extends Controller
             'attendance_note' => $event ? $event->title : null,
             'record' => Attendance::with('geofence')->where('user_id', $user->id)->whereDate('work_date', today())->first()?->toApi(),
             'punctuality' => LateDeductionService::summary($user),
+            'wfh_today' => $this->wfhToday($user),
         ];
     }
 
@@ -83,7 +98,8 @@ class AttendanceController extends Controller
         }
 
         [$data, $zone, $distance, $inside] = $this->locate($request, $user);
-        $remote = $zone->is_remote_exempt || $ctx['attendance_mode'] === 'remote';
+        $wfh = $ctx['wfh_today'] === 'approved';
+        $remote = $zone->is_remote_exempt || $ctx['attendance_mode'] === 'remote' || $wfh;
 
         $existing = Attendance::where('user_id', $user->id)->whereDate('work_date', today())->first();
         if ($existing && $existing->status !== 'outside') {
@@ -93,7 +109,11 @@ class AttendanceController extends Controller
         // Company rule: attendance outside the geofence is NOT registered.
         if (! $remote && ! $inside) {
             $where = $distance === null ? 'Your office location is not configured.' : "You are {$distance}m from {$zone->name} (allowed {$zone->radius_m}m).";
-            throw ValidationException::withMessages(['attendance' => $where.' Attendance can only be marked inside the office geofence.']);
+            // 'geofence' key lets the apps offer a Work From Home request.
+            throw ValidationException::withMessages([
+                'geofence' => $where.' Attendance can only be marked inside the office geofence.'
+                    .($ctx['wfh_today'] === 'pending' ? ' Your Work From Home request for today is waiting for approval.' : ''),
+            ]);
         }
 
         $now = now();
@@ -122,12 +142,12 @@ class AttendanceController extends Controller
         );
 
         $deduction = $status === 'late' ? LateDeductionService::apply($user) : null;
-        $streak = LateDeductionService::currentStreak($user)->count();
+        $streak = LateDeductionService::points($user);
 
         $message = match ($status) {
             'late' => "Checked in late ({$late} min after shift start, grace ends ".$graceEnd->format('h:i A').').'
-                .($deduction ? ' This is your '.LateDeductionService::STREAK.'th consecutive late day — 1 day salary has been deducted.' : " Consecutive late days: {$streak}/".LateDeductionService::STREAK.'.'),
-            'remote' => 'Remote check-in recorded.',
+                .($deduction ? ' You reached '.LateDeductionService::STREAK.' late points — 1 day salary has been deducted.' : " Late points: {$streak}/".LateDeductionService::STREAK.'.'),
+            'remote' => $wfh ? 'Work From Home check-in recorded.' : 'Remote check-in recorded.',
             default => 'Checked in — inside geofence. Have a great day!',
         };
 
@@ -153,18 +173,38 @@ class AttendanceController extends Controller
         }
 
         [$data, $zone, $distance, $inside] = $this->locate($request, $user);
-        $remote = $zone?->is_remote_exempt || $this->todayContext($user)['attendance_mode'] === 'remote';
+        $remote = $zone?->is_remote_exempt || $this->todayContext($user)['attendance_mode'] === 'remote'
+            || $this->wfhToday($user) === 'approved' || $record->status === 'remote';
         if (! $remote && ! $inside) {
             throw ValidationException::withMessages(['attendance' => "You are {$distance}m from {$zone?->name} (allowed {$zone?->radius_m}m). Check-out can only be marked inside the office geofence."]);
         }
+        $user->loadMissing('shift');
+        $early = 0;
+        if ($user->shift) {
+            $end = Carbon::parse(today()->toDateString().' '.$user->shift->end_time);
+            if (now()->lessThan($end)) {
+                $early = (int) ceil(now()->diffInMinutes($end));
+            }
+        }
         $record->update([
+            'early_leave' => $early > 0,
+            'early_minutes' => $early,
             'check_out_at' => now(),
             'check_out_lat' => $data['latitude'],
             'check_out_lng' => $data['longitude'],
             'check_out_distance_m' => $distance,
         ]);
 
-        return response()->json(['record' => $record->load('geofence')->toApi(), 'message' => 'Checked out. See you tomorrow!']);
+        // Late check-in + early check-out = 2 late points.
+        $deduction = ($record->status === 'late' && $early > 0) ? LateDeductionService::apply($user) : null;
+        $message = $early > 0 ? "Checked out {$early} min before shift end." : 'Checked out. See you tomorrow!';
+        if ($deduction) {
+            $message .= ' Late arrival + early check-out counts as 2 late points: you reached '.LateDeductionService::STREAK.' points, so 1 day salary has been deducted.';
+        } elseif ($early > 0 && $record->status === 'late') {
+            $message .= ' Late arrival + early check-out counts as 2 late points ('.LateDeductionService::points($user).'/'.LateDeductionService::STREAK.').';
+        }
+
+        return response()->json(['record' => $record->fresh('geofence')->toApi(), 'message' => $message, 'deduction' => $deduction?->toApi()]);
     }
 
     public function mine(Request $request)
@@ -269,7 +309,7 @@ class AttendanceController extends Controller
                 ...$m->toCard(),
                 'role_label' => $m->roleLabel(),
                 'today' => $today->get($m->id)?->toApi(),
-                'late_streak' => LateDeductionService::currentStreak($m)->count(),
+                'late_streak' => LateDeductionService::points($m),
             ])->values(),
         ]);
     }

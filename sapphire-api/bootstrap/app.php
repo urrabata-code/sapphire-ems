@@ -18,6 +18,9 @@ return Application::configure(basePath: dirname(__DIR__))
             'role' => \App\Http\Middleware\EnsureRole::class,
             'active' => \App\Http\Middleware\EnsureActiveAccount::class,
         ]);
+        // Web app (served from this Laravel site at /app) signs in with a secure session cookie;
+        // the desktop app keeps using bearer tokens.
+        $middleware->statefulApi();
         $middleware->api(prepend: [
             \App\Http\Middleware\ForceJsonResponse::class,
         ]);

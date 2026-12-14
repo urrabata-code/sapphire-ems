@@ -263,7 +263,7 @@ function showHelp() {
     body: `<ul class="flex flex-col gap-3 font-body text-body-md text-light-on-surface">
       <li class="flex gap-3">${icon('my_location', 'text-[20px] text-light-primary-container')}<span><b>Geo-fenced check-in</b> uses your device location (Windows Settings → Privacy → Location must be on). The server verifies your distance from your assigned office.</span></li>
       <li class="flex gap-3">${icon('event_available', 'text-[20px] text-light-primary-container')}<span><b>Leave requests</b> are checked against notice, balance and document rules. Sick leave goes to your Team Lead; other leave and Team Leads' leave go to HR.</span></li>
-      <li class="flex gap-3">${icon('schedule', 'text-[20px] text-light-primary-container')}<span><b>Punctuality:</b> check in by the end of the grace period. 5 consecutive late days deduct 1 day of salary.</span></li>
+      <li class="flex gap-3">${icon('schedule', 'text-[20px] text-light-primary-container')}<span><b>Punctuality:</b> late check-in = 1 point, late + early check-out = 2 points; 5 points in a row deduct 1 day of salary. Outside the office? Apply for Work From Home from the check-in screen.</span></li>
       <li class="flex gap-3">${icon('apartment', 'text-[20px] text-light-primary-container')}<span><b>Events</b> — confirm RSVPs or save events to your calendar.</span></li>
       <li class="flex gap-3">${icon('shield_lock', 'text-[20px] text-light-primary-container')}<span>Your session is held securely by the desktop app and ends when you sign out or close the app.</span></li>
     </ul>`,

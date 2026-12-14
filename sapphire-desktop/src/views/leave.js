@@ -5,11 +5,13 @@ import { loadLookups } from '../lookups.js';
 import { C, esc, icon, pill, avatar, on, toast, openModal, confirmDialog, field, input, textarea, formData, fillForm, showErrors, withBusy, loading, errorBlock, emptyState, fmtDayShort, fmtDay, fmtDays, leaveStatusPill } from '../ui.js';
 
 let statusFilter = 'pending';
+const UNIT_CODES = ['wfh', 'half_day'];
 
 const dateRange = (r) => {
   const same = r.start_date === r.end_date;
   const half = r.duration_type !== 'full' ? ` · ${r.duration_type === 'first_half' ? '1st half' : '2nd half'}` : '';
-  return `${same ? fmtDay(r.start_date) : `${fmtDayShort(r.start_date)} – ${fmtDay(r.end_date)}`} (${fmtDays(r.days)}d)${half}`;
+  const charged = r.annual_days_charged ? ` · −${fmtDays(r.annual_days_charged)} annual` : r.salary_days_charged ? ` · −${fmtDays(r.salary_days_charged)}d salary` : '';
+  return `${same ? fmtDay(r.start_date) : `${fmtDayShort(r.start_date)} – ${fmtDay(r.end_date)}`} (${fmtDays(r.days)}d)${half}${charged}`;
 };
 
 /** Approve/decline buttons only for the assigned approver; otherwise who it is waiting on. */
@@ -73,13 +75,13 @@ export async function renderLeave() {
                 <div class="flex items-center gap-1">${t.is_active ? pill(t.tag_label, t.is_paid ? 'success' : 'neutral') : pill('Archived', 'neutral')}
                   <button type="button" data-edit-type="${t.id}" class="${C.btnIcon} w-7 h-7" aria-label="Edit ${esc(t.name)}" title="Edit policy">${icon('edit', 'text-[16px]')}</button></div>
               </div>
-              <p class="font-headline text-headline-lg text-light-primary-container tabular-nums">${t.days_per_year} Days<span class="font-body text-body-sm text-light-on-surface-variant"> ${esc(t.unit_label)}</span></p>
+              <p class="font-headline text-headline-lg text-light-primary-container tabular-nums">${UNIT_CODES.includes(t.code) ? '2 = 1 Annual' : `${t.days_per_year} Days`}<span class="font-body text-body-sm text-light-on-surface-variant"> ${UNIT_CODES.includes(t.code) ? 'day' : esc(t.unit_label)}</span></p>
               <p class="${C.hint}">${esc(t.description || '')}</p>
               ${t.carry_over_max ? `<span class="self-start">${pill('Unused days carry over', 'info')}</span>` : ''}
             </div>
             <div class="pt-3 border-t border-light-outline-variant flex items-center justify-between text-body-sm">
               <span class="text-light-on-surface-variant">${b ? 'Your Balance' : 'Entitlement'}</span>
-              <span class="font-mono text-mono-md text-light-on-surface tabular-nums whitespace-nowrap">${b ? `${fmtDays(b.remaining)} Days Left` : `${t.days_per_year} Days / yr`}</span>
+              <span class="font-mono text-mono-md text-light-on-surface tabular-nums whitespace-nowrap">${b ? (b.is_unit ? `${fmtDays(b.units_used)} used` : `${fmtDays(b.remaining)} Days Left`) : (UNIT_CODES.includes(t.code) ? 'No fixed quota' : `${t.days_per_year} Days / yr`)}</span>
             </div>
           </article>`;
         }).join('')}
@@ -121,8 +123,21 @@ export async function renderLeave() {
       </div>
       <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-stretch">
         ${balances.map((b) => {
+          if (b.is_unit) {
+            return `<article class="h-full ${C.card} p-5 flex flex-col justify-between gap-4">
+              <div class="flex flex-col gap-2">
+                <div class="flex items-center justify-between gap-2"><span class="font-title text-title-md">${esc(b.name)}</span>${pill(b.tag_label, 'info')}</div>
+                <p class="font-headline text-headline-lg text-light-primary-container tabular-nums">${fmtDays(b.units_used)}<span class="font-body text-body-sm text-light-on-surface-variant"> used this year</span></p>
+                <p class="${C.hint}">Every 2 Work From Home / Half Days = 1 Annual Leave day. With no annual leave left, 1 day salary is deducted.</p>
+              </div>
+              <div class="pt-3 border-t border-light-outline-variant flex items-center justify-between text-body-sm">
+                <span class="text-light-on-surface-variant">Pending</span>
+                <span class="font-mono text-mono-md tabular-nums">${fmtDays(b.pending)}</span>
+              </div>
+            </article>`;
+          }
           const parental = b.code === 'parental';
-          const rules = [`${fmtDays(b.base_quota ?? b.quota)} days/yr`, b.carried_over ? `+${fmtDays(b.carried_over)} carried over from last year` : null, b.notice_hours ? `${b.notice_hours}h advance notice required` : null, b.requires_document_after_days ? `Medical document for more than ${b.requires_document_after_days - 1} consecutive days` : null, b.code === 'sick' ? 'Approved by Team Lead' : null].filter(Boolean).join(' · ');
+          const rules = [`${fmtDays(b.base_quota ?? b.quota)} days/yr`, b.carried_over ? `+${fmtDays(b.carried_over)} carried over from last year` : null, b.notice_hours ? `${b.notice_hours}h advance notice required` : null, b.requires_document_after_days ? `Medical document for more than ${b.requires_document_after_days - 1} consecutive days` : null, b.code === 'sick' ? 'Approved by Team Lead' : null, b.used_by_wfh_half_day ? `${fmtDays(b.used_by_wfh_half_day)} used by Work From Home / Half Days` : null].filter(Boolean).join(' · ');
           return `<article class="h-full ${C.card} p-5 flex flex-col justify-between gap-4">
             <div class="flex flex-col gap-2">
               <div class="flex items-center justify-between gap-2"><span class="font-title text-title-md">${esc(b.name)}</span>${pill(parental ? 'Eligible' : b.tag_label, 'success')}</div>

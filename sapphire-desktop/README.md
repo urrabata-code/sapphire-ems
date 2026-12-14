@@ -16,7 +16,11 @@ All data goes through the Laravel API in `../sapphire-api` (MySQL behind it).
 2. Double-click **`run-dev.bat`** — installs npm packages, compiles Rust and opens the app.
 3. To build the Windows installer: double-click **`build-app.bat`** → `src-tauri\target\release\bundle\nsis\Sapphire EMS_1.0.0_x64-setup.exe`.
 
-The app always connects to the live API at `https://ems.sapphiretechnologies.us/api/v1` (set in `src-tauri/src/api.rs` → `API_BASE_URL`). To point it elsewhere, change that line and rebuild.
+**API address.** During development the app talks to the local API `http://127.0.0.1:8000/api/v1` (`start-api.bat`). It is fixed at build time:
+- `run-dev.bat` / `build-app.bat` → local API
+- `build-release.bat` → live API `https://ems.sapphiretechnologies.us/api/v1` (sets `SAPPHIRE_API_URL`)
+
+**Web app.** The same UI also runs in the browser, served by Laravel. `build-web.bat` builds it into `../sapphire-api/public/app`; open `http://127.0.0.1:8000/app/`. The web app signs in with a secure session cookie; the desktop app keeps its token in Rust memory.
 
 ## Screens (from the Stitch design)
 

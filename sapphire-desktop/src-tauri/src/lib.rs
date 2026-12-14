@@ -18,6 +18,7 @@ pub fn run() {
             api::logout,
             api::has_session,
             api::api_request,
+            api::public_request,
             api::download_file,
             api::save_text_file,
         ])

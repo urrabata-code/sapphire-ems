@@ -259,10 +259,10 @@ export function attendancePill(rec) {
   if (!rec) return pill('Not checked in', 'neutral');
   const d = rec.check_in_distance_m;
   switch (rec.status) {
-    case 'on_time': return pill(d != null ? `On Time · Verified (${d}m)` : 'On Time · Verified', 'success');
-    case 'late': return pill(`Late (+${rec.late_minutes}m)`, 'warning');
+    case 'on_time': return pill((d != null ? `On Time · Verified (${d}m)` : 'On Time · Verified') + (rec.early_leave ? ' · Left early' : ''), rec.early_leave ? 'warning' : 'success');
+    case 'late': return pill(`Late (+${rec.late_minutes}m)${rec.early_leave ? ' · Left early' : ''}`, rec.early_leave ? 'error' : 'warning');
     case 'outside': return pill(d != null ? `Outside Geofence (${d}m)` : 'Outside Geofence', 'error');
-    case 'remote': return pill('Remote · Exempt', 'info');
+    case 'remote': return pill('Remote / Work From Home', 'info');
     default: return pill(rec.status, 'neutral');
   }
 }

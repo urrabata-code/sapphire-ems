@@ -9,7 +9,7 @@ class Attendance extends Model
 {
     protected $fillable = [
         'user_id', 'work_date', 'geofence_id', 'check_in_at', 'check_in_lat', 'check_in_lng', 'check_in_distance_m',
-        'check_out_at', 'check_out_lat', 'check_out_lng', 'check_out_distance_m', 'status', 'late_minutes', 'salary_deduction_id',
+        'check_out_at', 'check_out_lat', 'check_out_lng', 'check_out_distance_m', 'status', 'late_minutes', 'salary_deduction_id', 'early_leave', 'early_minutes',
     ];
 
     protected function casts(): array
@@ -22,6 +22,7 @@ class Attendance extends Model
             'check_in_lng' => 'float',
             'check_out_lat' => 'float',
             'check_out_lng' => 'float',
+            'early_leave' => 'boolean',
         ];
     }
 
@@ -43,6 +44,8 @@ class Attendance extends Model
             'status' => $this->status,
             'late_minutes' => $this->late_minutes,
             'salary_deducted' => (bool) $this->salary_deduction_id,
+            'early_leave' => (bool) $this->early_leave,
+            'early_minutes' => (int) $this->early_minutes,
             'geofence' => $this->geofence?->name,
         ];
     }

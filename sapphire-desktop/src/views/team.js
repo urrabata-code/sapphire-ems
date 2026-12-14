@@ -59,7 +59,7 @@ export async function renderTeam() {
       <div class="p-5 border-b border-light-outline-variant"><h2 class="font-headline text-headline-sm text-light-on-surface">Today's Team Attendance</h2></div>
       ${team.members.length ? `<div class="overflow-x-auto"><table class="w-full text-left border-collapse">
         <thead class="bg-light-surface-container-low border-b border-light-outline-variant"><tr>
-          <th scope="col" class="${C.th}">Member</th><th scope="col" class="${C.th}">Check-In</th><th scope="col" class="${C.th}">Check-Out</th><th scope="col" class="${C.th}">Status</th><th scope="col" class="${C.th}">Late Streak</th>
+          <th scope="col" class="${C.th}">Member</th><th scope="col" class="${C.th}">Check-In</th><th scope="col" class="${C.th}">Check-Out</th><th scope="col" class="${C.th}">Status</th><th scope="col" class="${C.th}">Late Points</th>
         </tr></thead>
         <tbody class="divide-y divide-light-outline-variant">
           ${team.members.map((m) => `<tr>
@@ -67,7 +67,7 @@ export async function renderTeam() {
             <td class="${C.tdMono}">${m.today ? esc(fmtTime(m.today.check_in_at)) : '—'}</td>
             <td class="${C.tdMono}">${m.today?.check_out_at ? esc(fmtTime(m.today.check_out_at)) : '—'}</td>
             <td class="px-4 py-3.5">${m.today ? attendancePill(m.today) : pill('Not checked in', 'neutral')}</td>
-            <td class="px-4 py-3.5">${m.late_streak ? pill(`${m.late_streak} / 5 late`, m.late_streak >= 3 ? 'error' : 'warning') : pill('On track', 'success')}</td>
+            <td class="px-4 py-3.5">${m.late_streak ? pill(`${m.late_streak} / 5 late points`, m.late_streak >= 3 ? 'error' : 'warning') : pill('On track', 'success')}</td>
           </tr>`).join('')}
         </tbody></table></div>` : emptyState('group_off', 'No team members', 'HR assigns team members by setting you as their Reporting Line Manager.')}
     </section>`;

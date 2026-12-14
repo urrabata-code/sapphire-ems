@@ -87,7 +87,7 @@ class LeaveRequestController extends Controller
         $leave = LeaveRequest::create([
             'user_id' => $user->id,
             'leave_type_id' => $data['leave_type_id'],
-            'duration_type' => $data['duration_type'],
+            'duration_type' => $eval['duration_type'],
             'start_date' => $data['start_date'],
             'end_date' => $data['end_date'],
             'days' => $eval['days'],
@@ -160,7 +160,7 @@ class LeaveRequestController extends Controller
         abort_unless($leaveRequest->canBeDecidedBy($request->user()), 403, 'This request is assigned to '.$leaveRequest->approverLabel().'.');
         $note = $request->validate(['note' => ['nullable', 'string', 'max:191']])['note'] ?? null;
 
-        if ($status === 'approved') {
+        if ($status === 'approved' && ! in_array($leaveRequest->leaveType->code, LeaveRequest::UNIT_TYPES, true)) {
             $eval = LeaveService::evaluate($leaveRequest->user, [
                 'leave_type_id' => $leaveRequest->leave_type_id,
                 'duration_type' => $leaveRequest->duration_type,
@@ -180,6 +180,10 @@ class LeaveRequestController extends Controller
             'decided_at' => now(),
             'decision_note' => $note,
         ]);
+
+        if ($status === 'approved') {
+            LeaveService::chargeUnits($leaveRequest->fresh(['leaveType', 'user']));
+        }
 
         Notifier::user(
             $leaveRequest->user_id,

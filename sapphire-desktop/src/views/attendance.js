@@ -2,7 +2,7 @@ import { get, post, put, saveTextFile } from '../api.js';
 import { state, adminMode, isSuperAdmin } from '../state.js';
 import { newPage } from '../shell.js';
 import { loadLookups } from '../lookups.js';
-import { C, esc, icon, pill, avatar, on, toast, openModal, field, input, showErrors, withBusy, loading, errorBlock, emptyState, fmtDay, fmtTime, fmtCoords, fmtMoney, attendancePill, todayISO } from '../ui.js';
+import { C, esc, icon, pill, avatar, on, toast, openModal, field, input, textarea, showErrors, withBusy, loading, errorBlock, emptyState, fmtDay, fmtTime, fmtCoords, fmtMoney, attendancePill, todayISO } from '../ui.js';
 
 let logDate = todayISO();
 let historyMonth = todayISO().slice(0, 7);
@@ -141,7 +141,10 @@ export async function renderAttendance() {
         toast(r.message, r.record.status === 'outside' && !out ? 'error' : 'success', 6000);
         if (r.deduction) toast(`Salary deduction applied: ${r.deduction.reason}`, 'error', 9000);
         renderAttendance();
-      } catch (err) { toast(err.messages ? err.messages.join(' ') : err.message, 'error', 7000); }
+      } catch (err) {
+        if (err.errors?.geofence && !out) wfhPopup(err.errors.geofence[0], today.wfh_today);
+        else toast(err.messages ? err.messages.join(' ') : err.message, 'error', 7000);
+      }
     });
   });
 
@@ -179,7 +182,7 @@ export async function renderAttendance() {
 }
 
 function bannerHtml(ctx, admin) {
-  const { shift, geofence: zone, record: rec, attendance_mode: mode, attendance_note: note, preview } = ctx;
+  const { shift, geofence: zone, record: rec, attendance_mode: mode, attendance_note: note, preview, wfh_today: wfh } = ctx;
   const shiftText = shift ? `${fmtTime(shift.start_time)} – ${fmtTime(shift.end_time)}` : 'No shift assigned';
   let statusPill; let detail; let action;
 
@@ -190,6 +193,10 @@ function bannerHtml(ctx, admin) {
     statusPill = pill(`Attendance paused · ${note}`, 'warning', 'text-label-md px-2.5 py-1');
     detail = 'Geo-fenced check-in is paused today per the company holiday calendar.';
     action = '';
+  } else if (!rec && wfh === 'approved') {
+    statusPill = `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-info-container text-on-info-container font-label text-label-md">${icon('home_work', 'text-[16px]')}Work From Home approved today</span>`;
+    detail = 'You can check in from anywhere today.';
+    action = `<button type="button" data-action="check-in" class="${C.btnPrimary} px-5 py-3">${icon('home_work', 'text-[20px]')}<span>Check In (Work From Home)</span></button>`;
   } else if (!rec) {
     if (zone?.is_remote_exempt || mode === 'remote') statusPill = `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-info-container text-on-info-container font-label text-label-md">${icon('public', 'text-[16px]')}Remote check-in allowed${mode === 'remote' ? ` · ${esc(note)}` : ''}</span>`;
     else if (livePreview != null) statusPill = livePreview <= zone.radius_m
@@ -197,11 +204,12 @@ function bannerHtml(ctx, admin) {
       : `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-light-error-container text-light-on-error-container font-label text-label-md">${icon('wrong_location', 'text-[16px]')}Outside ${esc(zone.name)} Geofence — check-in not allowed</span>`;
     else statusPill = `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-light-surface-container text-light-on-surface-variant font-label text-label-md">${icon('location_searching', 'text-[16px]')}Not checked in yet</span>`;
     detail = `${preview ? `Current GPS: <span class="font-mono text-mono-md text-light-on-surface tabular-nums">${esc(fmtCoords(preview.latitude, preview.longitude))}</span> · ` : ''}${shift ? esc(shift.name) : ''}${zone ? ` (${zone.grace_minutes}-min grace policy active)` : ''}`;
+    if (wfh === 'pending') detail += ' · <span class="text-on-warning-container">Work From Home request pending approval</span>';
     action = zone ? `<button type="button" data-action="check-in" class="${C.btnPrimary} px-5 py-3">${icon('my_location', 'text-[20px]')}<span>Check In Now</span></button>` : '';
   } else if (!rec.check_out_at) {
     const inside = rec.status !== 'outside';
     statusPill = rec.status === 'remote'
-      ? `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-info-container text-on-info-container font-label text-label-md">${icon('public', 'text-[16px]')}Remote check-in</span>`
+      ? `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-info-container text-on-info-container font-label text-label-md">${icon('home_work', 'text-[16px]')}${wfh === 'approved' ? 'Work From Home check-in' : 'Remote check-in'}</span>`
       : inside
         ? `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-success-container text-on-success-container font-label text-label-md">${icon('verified_user', 'text-[16px]')}Inside ${esc(zone?.name || 'Office')} Geofence</span>`
         : `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-light-error-container text-light-on-error-container font-label text-label-md">${icon('wrong_location', 'text-[16px]')}Checked in outside geofence</span>`;
@@ -222,7 +230,7 @@ function bannerHtml(ctx, admin) {
     <div class="lg:col-span-7 flex flex-col gap-2">
       <div class="flex items-center gap-2 flex-wrap">${statusPill}${distText ? `<span class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">${esc(distText)}</span>` : ''}</div>
       <h1 class="font-headline text-headline-lg text-light-on-surface">Today's Shift: ${esc(shiftText)}</h1>
-      <p class="font-body text-body-md text-light-on-surface-variant">${detail}</p>
+      <p class="font-body text-body-md text-light-on-surface-variant">${detail}${rec?.early_leave ? ` · <span class="text-on-warning-container">Left ${rec.early_minutes} min early</span>` : ''}</p>
     </div>
     <div class="lg:col-span-5 flex flex-wrap items-center lg:justify-end gap-3">
       ${action}
@@ -231,15 +239,56 @@ function bannerHtml(ctx, admin) {
     </div>`;
 }
 
+/** Outside the geofence: offer a Work From Home request for today. */
+function wfhPopup(message, wfhStatus) {
+  const lookups = state.lookups?.leave_types || [];
+  const wfhType = lookups.find((t) => t.code === 'wfh');
+  openModal({
+    title: 'You are outside the office',
+    subtitle: 'Attendance can only be marked inside the office geofence.',
+    width: 'max-w-md',
+    body: wfhStatus === 'pending'
+      ? `<div class="flex flex-col gap-4"><p class="font-body text-body-md">${esc(message)}</p>
+          <div class="flex items-start gap-2 p-3 rounded-DEFAULT bg-warning-container text-on-warning-container font-body text-body-sm">${icon('hourglass_top', 'text-[18px]')}<span>Your Work From Home request for today is waiting for HR approval. Once approved, you can check in from anywhere.</span></div>
+          <div class="flex justify-end"><button type="button" data-close class="${C.btnPrimarySm}">OK</button></div></div>`
+      : `<form class="flex flex-col gap-4" novalidate>
+          <p class="font-body text-body-md text-light-on-surface">${esc(message)}</p>
+          <div class="flex items-start gap-2 p-3 rounded-DEFAULT bg-info-container text-on-info-container font-body text-body-sm">${icon('home_work', 'text-[18px] shrink-0')}<span>Working from home today? Send a Work From Home request to HR. Once approved you can check in from here. Every 2 Work From Home / Half Days = 1 Annual Leave day.</span></div>
+          ${field('Reason', textarea('reason', { rows: 3, placeholder: 'e.g., Waiting for internet technician at home' }), { required: true })}
+          <div class="flex justify-end gap-3 pt-4 border-t border-light-outline-variant">
+            <button type="button" data-close class="${C.btnSecondarySm}">Not now</button>
+            <button type="submit" class="${C.btnPrimarySm}" ${wfhType ? '' : 'disabled'}>${icon('home_work', 'text-[18px]')}Apply for Work From Home</button>
+          </div></form>`,
+    onMount: ({ el, close }) => {
+      const form = el.querySelector('form');
+      if (!form) return;
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const reason = form.elements.reason.value.trim();
+        if (!reason) { showErrors(form, { errors: { reason: ['Please give a reason.'] } }); return; }
+        await withBusy(form.querySelector('[type=submit]'), async () => {
+          try {
+            const d = todayISO();
+            const r = await post('/leave/requests', { leave_type_id: wfhType.id, duration_type: 'full', start_date: d, end_date: d, reason });
+            toast(r.message, 'success', 6000);
+            close();
+            renderAttendance();
+          } catch (err) { showErrors(form, err); }
+        });
+      });
+    },
+  });
+}
+
 function punctualityCard(p) {
   if (!p) return '';
   const pct = Math.min(100, (p.late_streak / p.threshold) * 100);
   const tone = p.late_streak >= 3 ? 'bg-light-error' : p.late_streak ? 'bg-warning' : 'bg-success';
   return `<article class="${C.card} p-6 flex flex-col gap-3">
     <div class="flex items-center justify-between"><h2 class="font-title text-title-md">My Punctuality</h2>${p.deducted_days ? pill(`${p.deducted_days} day deducted this month`, 'error') : pill('No deductions this month', 'success')}</div>
-    <div class="flex items-center justify-between font-body text-body-md"><span class="text-light-on-surface-variant">Consecutive late days</span><span class="font-mono text-mono-md tabular-nums">${p.late_streak} / ${p.threshold}</span></div>
+    <div class="flex items-center justify-between font-body text-body-md"><span class="text-light-on-surface-variant">Late points in a row</span><span class="font-mono text-mono-md tabular-nums">${p.late_streak} / ${p.threshold}</span></div>
     <div class="h-2 rounded-full bg-light-surface-container overflow-hidden"><div class="h-full ${tone}" style="width:${pct}%"></div></div>
-    <p class="${C.hint}">${p.threshold} consecutive late check-ins deduct 1 day of salary. An on-time day resets the count.</p>
+    <p class="${C.hint}">Late check-in = 1 point · late check-in + early check-out = 2 points. ${p.threshold} points deduct 1 day of salary; an on-time day resets the count.</p>
     ${p.deductions.length ? `<ul class="flex flex-col gap-1 pt-2 border-t border-light-outline-variant">${p.deductions.map((d) => `<li class="flex justify-between gap-3 font-body text-body-sm"><span>${esc(d.reason)}</span><span class="font-mono text-mono-sm text-light-error tabular-nums whitespace-nowrap">− ${esc(fmtMoney(d.amount))}</span></li>`).join('')}</ul>` : ''}
   </article>`;
 }
@@ -251,7 +300,7 @@ function deductionsHtml(d) {
         <div class="flex items-center gap-2.5 min-w-0">${avatar(x.user, 'w-8 h-8', 'text-label-sm')}<div class="min-w-0"><p class="font-title text-title-sm truncate">${esc(x.user?.name)} (${esc(x.user?.employee_code)})</p><p class="${C.hint} truncate">${esc(x.reason)}</p></div></div>
         <span class="font-mono text-mono-md text-light-error tabular-nums whitespace-nowrap">− ${esc(fmtMoney(x.amount))}</span></li>`).join('')}</ul>
       <div class="flex justify-between pt-2 border-t border-light-outline-variant font-title text-title-sm"><span>Total (${d.total_days} day${d.total_days === 1 ? '' : 's'})</span><span class="font-mono tabular-nums text-light-error">− ${esc(fmtMoney(d.total_amount))}</span></div>`
-      : emptyState('savings', 'No deductions this month', '5 consecutive late days deduct 1 day of salary.')}`;
+      : emptyState('savings', 'No deductions this month', '5 late points in a row deduct 1 day of salary.')}`;
 }
 
 function radarHtml(zone, pos) {

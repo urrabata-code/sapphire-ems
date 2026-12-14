@@ -11,9 +11,16 @@ use std::{collections::HashMap, sync::Mutex, time::Duration};
 use tauri::{AppHandle, State};
 use tauri_plugin_dialog::DialogExt;
 
-/// Live Sapphire EMS API. Hard-coded so every installed copy talks to the same server
-/// and the session token can never be pointed at another host.
-pub const API_BASE_URL: &str = "https://ems.sapphiretechnologies.us/api/v1";
+/// API address, fixed at build time so the session token can never be pointed at another host.
+/// Development default: the local Laravel server (`php artisan serve`).
+/// For a release build set it first, e.g.  set SAPPHIRE_API_URL=https://ems.sapphiretechnologies.us/api/v1
+pub const API_BASE_URL: &str = match option_env!("SAPPHIRE_API_URL") {
+    Some(url) => url,
+    None => "http://127.0.0.1:8000/api/v1",
+};
+
+/// The only endpoints the app may call without a signed-in session.
+const PUBLIC_PATHS: [&str; 2] = ["/auth/forgot-password", "/auth/reset-password"];
 
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Config {
@@ -105,7 +112,7 @@ impl AppState {
         if e.is_timeout() {
             ApiError { status: 0, message: format!("The Sapphire API at {base} did not respond in time."), errors: Some(serde_json::json!({ "detail": [detail] })) }
         } else {
-            ApiError { status: 0, message: format!("Cannot reach the Sapphire API at {base}. Check your internet connection and try again."), errors: Some(serde_json::json!({ "detail": [detail] })) }
+            ApiError { status: 0, message: format!("Cannot reach the Sapphire API at {base}. Make sure the API is running and you are online."), errors: Some(serde_json::json!({ "detail": [detail] })) }
         }
     }
 
@@ -229,6 +236,22 @@ pub async fn api_request(
         if method != reqwest::Method::GET {
             rb = rb.json(&b);
         }
+    }
+    let resp = rb.send().await.map_err(|e| state.network_error(e))?;
+    state.into_json(resp).await
+}
+
+/// Unauthenticated calls, limited to the forgot / reset password endpoints.
+#[tauri::command]
+pub async fn public_request(state: State<'_, AppState>, method: String, path: String, body: Option<Value>) -> Result<Value, ApiError> {
+    if !PUBLIC_PATHS.contains(&path.as_str()) {
+        return Err(ApiError::new(400, "Invalid API path."));
+    }
+    let method = parse_method(&method)?;
+    let url = state.url_for(&path)?;
+    let mut rb = state.client.request(method, url).header("Accept", "application/json");
+    if let Some(b) = body {
+        rb = rb.json(&b);
     }
     let resp = rb.send().await.map_err(|e| state.network_error(e))?;
     state.into_json(resp).await

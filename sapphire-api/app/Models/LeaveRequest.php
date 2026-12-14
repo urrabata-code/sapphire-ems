@@ -10,7 +10,7 @@ class LeaveRequest extends Model
     protected $fillable = [
         'user_id', 'leave_type_id', 'duration_type', 'start_date', 'end_date', 'days', 'reason',
         'backup_user_id', 'emergency_contact', 'document_path', 'document_name', 'policy_check', 'approver_role', 'approver_id',
-        'status', 'decided_by', 'decided_at', 'decision_note',
+        'status', 'decided_by', 'decided_at', 'decision_note', 'annual_days_charged', 'salary_days_charged',
     ];
 
     protected function casts(): array
@@ -20,6 +20,8 @@ class LeaveRequest extends Model
             'end_date' => 'date',
             'days' => 'float',
             'decided_at' => 'datetime',
+            'annual_days_charged' => 'float',
+            'salary_days_charged' => 'float',
         ];
     }
 
@@ -28,6 +30,18 @@ class LeaveRequest extends Model
     public function backup(): BelongsTo { return $this->belongsTo(User::class, 'backup_user_id'); }
     public function decider(): BelongsTo { return $this->belongsTo(User::class, 'decided_by'); }
     public function approverUser(): BelongsTo { return $this->belongsTo(User::class, 'approver_id'); }
+
+    /** Leave types that count in "units": every 2 units = 1 annual day (or 1 day salary). */
+    public const UNIT_TYPES = ['wfh', 'half_day'];
+
+    public static function unitsFor(?string $code, float $days): float
+    {
+        return match ($code) {
+            'wfh' => $days,            // 1 unit per working day at home
+            'half_day' => 1.0,         // 1 unit per half day request
+            default => 0.0,
+        };
+    }
 
     public const APPROVER_LABELS = ['team_lead' => 'Team Lead', 'hr' => 'HR Manager', 'superadmin' => 'Super Admin'];
 
@@ -82,6 +96,9 @@ class LeaveRequest extends Model
             'approver_role' => $this->approver_role ?? 'hr',
             'approver_label' => $this->approverLabel(),
             'can_decide' => $viewer ? $this->canBeDecidedBy($viewer) : false,
+            'units' => self::unitsFor($this->leaveType?->code, $this->days),
+            'annual_days_charged' => $this->annual_days_charged,
+            'salary_days_charged' => $this->salary_days_charged,
             'decided_at' => $this->decided_at?->toIso8601String(),
             'decision_note' => $this->decision_note,
             'created_at' => $this->created_at?->toIso8601String(),

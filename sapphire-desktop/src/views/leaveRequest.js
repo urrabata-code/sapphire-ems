@@ -13,6 +13,7 @@ function defaultStart() {
 }
 
 export async function renderLeaveRequest() {
+  const params = new URLSearchParams(location.hash.split('?')[1] || '');
   const root = newPage('Request Leave');
   root.innerHTML = loading();
 
@@ -21,6 +22,8 @@ export async function renderLeaveRequest() {
     [{ balances }, me] = await Promise.all([get('/leave/balances'), get('/me/profile')]);
   } catch (err) { root.innerHTML = errorBlock(err); root.querySelector('[data-action="retry"]').onclick = renderLeaveRequest; return; }
   const manager = me.employee.manager;
+  const annualLeft = balances.find((b) => b.code === 'annual')?.available ?? 0;
+  const preselect = balances.find((b) => b.code === params.get('type'))?.leave_type_id ?? balances[0]?.leave_type_id;
   const colleagues = (state.lookups?.colleagues || []).filter((c) => c.id !== state.user.id);
 
   const start = defaultStart(); const end = new Date(start); end.setDate(end.getDate() + 2);
@@ -41,10 +44,10 @@ export async function renderLeaveRequest() {
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <label class="flex flex-col gap-1.5">
               <span class="${C.label}">Leave Type <span class="text-light-error">*</span></span>
-              ${select('leave_type_id', balances.map((b) => [b.leave_type_id, `${b.name} (${fmtDays(b.available)} days ${b.code === 'parental' && b.quota <= 14 ? 'Paternity' : 'left'})`]))}
+              ${select('leave_type_id', balances.map((b) => [b.leave_type_id, b.is_unit ? `${b.name} (${fmtDays(b.units_used)} used this year)` : `${b.name} (${fmtDays(b.available)} days ${b.code === 'parental' && b.quota <= 14 ? 'Paternity' : 'left'})`]), preselect)}
               <span id="type-hint" class="${C.hint}"></span>
             </label>
-            ${field('Duration Type', select('duration_type', [['full', 'Full Day(s)'], ['first_half', 'Half Day — First Half (09:00 AM – 01:30 PM)'], ['second_half', 'Half Day — Second Half (01:30 PM – 06:00 PM)']]), { required: true, hint: 'Half-day requests deduct 0.5 days from your quota.' })}
+            <div data-duration-wrap class="hidden">${field('Which half?', select('duration_type', [['full', 'Full Day(s)'], ['first_half', 'First Half (morning)'], ['second_half', 'Second Half (afternoon)']], 'full'), { required: true, hint: 'Every 2 Half Days / Work From Home days = 1 Annual Leave day.' })}</div>
             ${field('Start Date', input('start_date', { type: 'date', value: iso(start), attrs: `min="${iso(new Date())}"` }), { required: true, hint: 'First working day of your absence.' })}
             ${field('End Date', input('end_date', { type: 'date', value: iso(end), attrs: `min="${iso(new Date())}"` }), { required: true, hint: 'Weekends and company holidays are excluded automatically.' })}
             ${field('Reason for Leave', textarea('reason', { rows: 3, placeholder: 'Briefly explain your leave request for your line manager...' }), { required: true, span: 'sm:col-span-2', hint: `Visible to your reporting manager${manager ? ` (${manager.name})` : ''} and HR Admin.` })}
@@ -84,6 +87,10 @@ export async function renderLeaveRequest() {
     </form>`;
 
   const form = root.querySelector('form');
+  if (/^\d{4}-\d{2}-\d{2}$/.test(params.get('date') || '')) {
+    form.elements.start_date.value = params.get('date');
+    form.elements.end_date.value = params.get('date');
+  }
   const summary = root.querySelector('#summary');
   const fileInput = form.elements.document;
   const dz = root.querySelector('[data-dropzone]');
@@ -110,8 +117,15 @@ export async function renderLeaveRequest() {
 
   async function refresh() {
     typeHint();
+    const code = balances.find((x) => String(x.leave_type_id) === form.elements.leave_type_id.value)?.code;
+    const halfDay = code === 'half_day';
+    const wrap = root.querySelector('[data-duration-wrap]');
+    wrap.classList.toggle('hidden', !halfDay);
+    if (halfDay && form.elements.duration_type.value === 'full') form.elements.duration_type.value = 'first_half';
+    if (!halfDay) form.elements.duration_type.value = 'full';
+    form.elements.end_date.closest('label').classList.toggle('hidden', halfDay);
     const d = formData(form);
-    if (d.duration_type !== 'full') { form.elements.end_date.value = d.start_date || ''; d.end_date = d.start_date; }
+    if (halfDay) { form.elements.end_date.value = d.start_date || ''; d.end_date = d.start_date; }
     if (!d.start_date || !d.end_date) return;
     const my = ++seq;
     summary.innerHTML = `<div class="${C.hint} flex items-center gap-2">${icon('progress_activity', 'text-[16px] spin')}Checking policy…</div>`;
@@ -119,11 +133,15 @@ export async function renderLeaveRequest() {
       const p = await post('/leave/requests/preview', { leave_type_id: Number(d.leave_type_id), duration_type: d.duration_type, start_date: d.start_date, end_date: d.end_date, has_document: !!file });
       if (my !== seq) return;
       summary.innerHTML = `
-        <div class="flex flex-col gap-2.5 p-4 rounded-DEFAULT bg-light-surface-container-low border border-light-outline-variant">
+        ${p.is_unit ? `<div class="flex flex-col gap-2.5 p-4 rounded-DEFAULT bg-light-surface-container-low border border-light-outline-variant">
+          <div class="flex justify-between font-body text-body-md"><span class="text-light-on-surface-variant">Requested</span><span class="font-mono text-mono-md tabular-nums">${fmtDays(p.days)} Day${p.days === 1 ? '' : 's'}</span></div>
+          <div class="flex justify-between font-body text-body-md"><span class="text-light-on-surface-variant">Annual Leave left</span><span class="font-mono text-mono-md tabular-nums">${fmtDays(annualLeft)} Days</span></div>
+          <p class="${C.hint}">Every 2 Work From Home / Half Days (any dates) = 1 Annual Leave day. With no annual leave left, 1 day salary is deducted instead.</p>
+        </div>` : `<div class="flex flex-col gap-2.5 p-4 rounded-DEFAULT bg-light-surface-container-low border border-light-outline-variant">
           <div class="flex justify-between font-body text-body-md"><span class="text-light-on-surface-variant">Available Balance</span><span class="font-mono text-mono-md tabular-nums">${fmtDays(p.available)} Days</span></div>
           <div class="flex justify-between font-body text-body-md"><span class="text-light-on-surface-variant">Requested Duration</span><span class="font-mono text-mono-md tabular-nums">${fmtDays(p.days)} Days</span></div>
           <div class="flex justify-between font-body text-body-md pt-2.5 border-t border-light-outline-variant"><span class="font-title text-title-sm">Remaining Balance</span><span class="font-mono text-mono-md tabular-nums font-semibold ${p.ok ? 'text-light-primary-container' : 'text-light-error'}">${fmtDays(p.remaining_after)} Days</span></div>
-        </div>
+        </div>`}
         ${p.excluded_dates.length ? `<p class="${C.hint}">Excluded (weekends/holidays): ${p.excluded_dates.map((x) => esc(fmtDay(x))).join(', ')}</p>` : ''}
         <div class="flex flex-col gap-2">
           <span class="${C.dt}">Policy Compliance</span>
