@@ -1,0 +1,31 @@
+# Dependencies (reinstall with composer install / npm install)
+sapphire-api/vendor/
+sapphire-desktop/node_modules/
+
+# Secrets — never commit
+sapphire-api/.env
+*.key
+
+# Build output
+sapphire-desktop/dist/
+sapphire-desktop/src-tauri/target/
+sapphire-desktop/src-tauri/gen/
+*.exe
+*.msi
+*.zip
+
+# Runtime files
+sapphire-api/storage/logs/*.log
+sapphire-api/storage/app/.seeded
+sapphire-api/storage/framework/sessions/*
+sapphire-api/storage/framework/views/*
+sapphire-api/storage/framework/cache/data/*
+!sapphire-api/storage/**/.gitignore
+sapphire-api/bootstrap/cache/*.php
+
+# OS / editor
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/

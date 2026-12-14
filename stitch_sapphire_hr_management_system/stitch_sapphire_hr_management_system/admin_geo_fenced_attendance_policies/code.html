@@ -1,0 +1,452 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Geo-Fenced Attendance &amp; Policies — Sapphire HR</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'brand-sapphire': '#0B2CA8',
+        'success': '#137333',
+        'on-success': '#FFFFFF',
+        'success-container': '#E6F4EA',
+        'on-success-container': '#0D5224',
+        'warning': '#B06000',
+        'on-warning': '#FFFFFF',
+        'warning-container': '#FEF7E0',
+        'on-warning-container': '#7A4100',
+        'info': '#1967D2',
+        'on-info': '#FFFFFF',
+        'info-container': '#E8F0FE',
+        'on-info-container': '#104A9E',
+        'light-primary': '#001978',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#0B2CA8',
+        'light-on-primary-container': '#FFFFFF',
+        'light-secondary': '#545B8A',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#DEE0FF',
+        'light-on-secondary-container': '#252D58',
+        'light-tertiary': '#510E00',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#781900',
+        'light-on-tertiary-container': '#FFDBD2',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#F4F2FD',
+        'light-on-background': '#1A1B22',
+        'light-surface': '#F4F2FD',
+        'light-surface-dim': '#DAD9E3',
+        'light-surface-bright': '#FBF8FF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F8F7FC',
+        'light-surface-container': '#EEEDF7',
+        'light-surface-container-high': '#E9E7F1',
+        'light-surface-container-highest': '#E3E1EC',
+        'light-on-surface': '#1A1B22',
+        'light-surface-variant': '#E1E1F2',
+        'light-on-surface-variant': '#444654',
+        'light-outline': '#757685',
+        'light-outline-variant': '#C5C5D6',
+        'light-inverse-surface': '#2F3038',
+        'light-inverse-on-surface': '#F1EFFA',
+        'light-inverse-primary': '#BAC3FF',
+        'dark-primary': '#BAC3FF',
+        'dark-on-primary': '#00208E',
+        'dark-primary-container': '#0B2CA8',
+        'dark-on-primary-container': '#FFFFFF',
+        'dark-secondary': '#BCC3F8',
+        'dark-on-secondary': '#252D58',
+        'dark-secondary-container': '#3E4673',
+        'dark-on-secondary-container': '#DEE0FF',
+        'dark-tertiary': '#FFB4A2',
+        'dark-on-tertiary': '#611200',
+        'dark-tertiary-container': '#781900',
+        'dark-on-tertiary-container': '#FFDBD2',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#12131A',
+        'dark-on-background': '#E3E1EC',
+        'dark-surface': '#12131A',
+        'dark-surface-dim': '#12131A',
+        'dark-surface-bright': '#383941',
+        'dark-surface-container-lowest': '#0D0E15',
+        'dark-surface-container-low': '#1A1B22',
+        'dark-surface-container': '#1E1F27',
+        'dark-surface-container-high': '#292931',
+        'dark-surface-container-highest': '#34343C',
+        'dark-on-surface': '#E3E1EC',
+        'dark-surface-variant': '#444654',
+        'dark-on-surface-variant': '#C5C5D6',
+        'dark-outline': '#8F909F',
+        'dark-outline-variant': '#444654',
+        'dark-inverse-surface': '#E3E1EC',
+        'dark-inverse-on-surface': '#2F3038',
+        'dark-inverse-primary': '#3A52CA',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '40px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Afacad Flux"', 'sans-serif'],
+        'headline': ['"Afacad Flux"', 'sans-serif'],
+        'title': ['"Instrument Sans"', 'sans-serif'],
+        'body': ['"Instrument Sans"', 'sans-serif'],
+        'label': ['"Instrument Sans"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-md': ['22px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '600' }],
+        'headline-sm': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-sm': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.4px', fontWeight: '600' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['11px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '220ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Afacad+Flux:wght@500;600;700&amp;family=Instrument+Sans:wght@400;500;600;700&amp;family=Source+Code+Pro:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased">
+  <div class="min-h-[1024px] flex bg-light-surface text-light-on-surface" data-stitch-vh="min-h-[1024px]===min-h-screen">
+    <!-- Persistent Collapsible Left Sidebar -->
+    <aside id="app-sidebar" class="w-64 shrink-0 min-h-[1024px] bg-light-surface-container-lowest border-r border-light-outline-variant flex flex-col justify-between transition-[width] duration-state-change" data-stitch-vh="min-h-[1024px]===min-h-screen">
+      <div>
+        <div class="h-20 px-4 border-b border-light-outline-variant flex items-center justify-between gap-2">
+          <img id="sidebar-logo" src="data:image/png;base64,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" alt="Sapphire Technologies" class="w-40 h-14 object-cover">
+          <button type="button" onclick="toggleSidebar()" aria-label="Toggle sidebar" aria-expanded="true" class="shrink-0 inline-flex items-center justify-center w-9 h-9 rounded-DEFAULT text-light-on-surface-variant hover:bg-light-surface-container hover:text-light-on-surface transition-colors duration-state-change">
+            <span id="sidebar-toggle-icon" class="material-symbols-outlined text-[20px]" aria-hidden="true">menu_open</span>
+          </button>
+        </div>
+
+        <nav class="p-3 flex flex-col gap-1" aria-label="Main navigation">
+          <a href="../company-profile-events/CompanyProfileEvents.html" class="sidebar-nav-link flex items-center gap-3 px-3 py-2.5 rounded-DEFAULT text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-on-surface font-label text-label-md transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[20px] shrink-0" aria-hidden="true">apartment</span>
+            <span class="sidebar-label">Company &amp; Events</span>
+          </a>
+          <a href="../employee-profile/EmployeeProfile.html" class="sidebar-nav-link flex items-center gap-3 px-3 py-2.5 rounded-DEFAULT text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-on-surface font-label text-label-md transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[20px] shrink-0" aria-hidden="true">badge</span>
+            <span class="sidebar-label">Employees &amp; Profiles</span>
+          </a>
+          <a href="../geofence-attendance/GeofenceAttendance.html" aria-current="page" class="sidebar-nav-link flex items-center gap-3 px-3 py-2.5 rounded-DEFAULT bg-light-primary-container text-light-on-primary-container font-label text-label-md transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[20px] shrink-0" aria-hidden="true">my_location</span>
+            <span class="sidebar-label">Geo-Fence Attendance</span>
+          </a>
+          <a href="../leave-management/LeaveManagement.html" class="sidebar-nav-link flex items-center gap-3 px-3 py-2.5 rounded-DEFAULT text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-on-surface font-label text-label-md transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[20px] shrink-0" aria-hidden="true">event_available</span>
+            <span class="sidebar-label">Leave &amp; Policies</span>
+          </a>
+
+          <div data-role="admin-only" class="mt-4 pt-4 border-t border-light-outline-variant flex flex-col gap-1">
+            <span class="sidebar-label px-3 pb-1 font-label text-label-sm text-light-on-surface-variant uppercase tracking-wider">Admin Controls</span>
+            <a href="#policy-settings" class="sidebar-nav-link flex items-center gap-3 px-3 py-2.5 rounded-DEFAULT text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-on-surface font-label text-label-md transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-[20px] shrink-0" aria-hidden="true">admin_panel_settings</span>
+              <span class="sidebar-label">RBAC &amp; Policies</span>
+            </a>
+          </div>
+        </nav>
+      </div>
+
+      <div class="p-3 border-t border-light-outline-variant">
+        <div class="sidebar-user-card flex items-center gap-3 px-2 py-2 rounded-DEFAULT bg-light-surface-container-low">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrDGglKPhRZD6b2LetOGgOpiABwY7vAaQ4Qn1H2UPC2EglhCKzCJg_8U6MWHOUcKULywxj1s3-WYQ7Od-hIGHNTiOOFxHLhtiRVylY1qKdHZaM1P1L83fwOR1M7KCyLW8K-hfu_UdPV31qrP2ssOlPoNZxSqvJzaiuITydCy14H7jxj7HKdalBQpzJNQWI-2o5XagTVhxrcFVOXSu0R20wE35LZqON0dr6kHtMwNYJIOpKb3YK169lRHjqU" alt="Khurraim Nouman" class="w-9 h-9 rounded-full object-cover border border-light-outline-variant shrink-0">
+          <div class="sidebar-label min-w-0 flex-1">
+            <p class="font-title text-title-sm text-light-on-surface truncate">Khurraim Nouman</p>
+            <p id="sidebar-user-role" class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">ID: 17 · HR Admin</p>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <div class="flex-1 min-w-0 flex flex-col">
+      <header class="h-16 bg-light-surface-container-lowest border-b border-light-outline-variant px-6 flex items-center justify-between gap-4 sticky top-0 z-20">
+        <div class="flex items-center gap-2.5">
+          <span class="font-title text-title-md text-light-on-surface">Geo-Fenced Attendance &amp; Policies</span>
+          <span class="px-2.5 py-0.5 rounded-full bg-info-container text-on-info-container font-label text-label-sm" id="role-badge">Role: HR Admin</span>
+        </div>
+
+        <div class="flex items-center gap-3">
+          <div class="flex items-center gap-2">
+            <span class="font-label text-label-sm text-light-on-surface-variant">View as:</span>
+            <div class="inline-flex items-center bg-light-surface-container p-1 rounded-DEFAULT border border-light-outline-variant" role="group" aria-label="Preview role access">
+              <button type="button" data-role-btn="admin" onclick="setRole(&#39;admin&#39;)" class="px-2.5 py-1 rounded-sm bg-light-surface-container-lowest text-light-on-surface font-label text-label-md transition-colors duration-state-change">
+                HR Admin
+              </button>
+              <button type="button" data-role-btn="employee" onclick="setRole(&#39;employee&#39;)" class="px-2.5 py-1 rounded-sm text-light-on-surface-variant hover:text-light-on-surface font-label text-label-md transition-colors duration-state-change">
+                Employee
+              </button>
+            </div>
+          </div>
+
+          <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Help" class="inline-flex items-center justify-center w-9 h-9 rounded-DEFAULT text-light-on-surface-variant hover:bg-light-surface-container hover:text-light-on-surface transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">help_outline</span>
+          </button>
+          <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Notifications" class="inline-flex items-center justify-center w-9 h-9 rounded-DEFAULT text-light-on-surface-variant hover:bg-light-surface-container hover:text-light-on-surface transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">notifications</span>
+          </button>
+        </div>
+      </header>
+
+      <main class="p-6 max-w-7xl w-full mx-auto flex flex-col gap-6">
+        <!-- Top Check-In Banner & Geofence Status -->
+        <section class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+          <div class="lg:col-span-7 flex flex-col gap-2">
+            <div class="flex items-center gap-2">
+              <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-success-container text-on-success-container font-label text-label-md">
+                <span class="material-symbols-outlined text-[16px]" aria-hidden="true">verified_user</span>
+                <span>Inside Sapphire Office Geofence</span>
+              </span>
+              <span class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">42m from center · 150m allowed</span>
+            </div>
+            <h1 class="font-headline text-headline-lg text-light-on-surface">Today&#39;s Shift: 09:00 AM – 06:00 PM</h1>
+            <p class="font-body text-body-md text-light-on-surface-variant">
+              Current GPS: <span class="font-mono text-mono-md text-light-on-surface tabular-nums">31.5204° N, 74.3587° E</span> · Shift 1 (15-min grace policy active)
+            </p>
+          </div>
+          <div class="lg:col-span-5 flex flex-wrap items-center lg:justify-end gap-3">
+            <button data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" class="inline-flex items-center gap-2 px-5 py-3 rounded-DEFAULT bg-light-primary-container text-light-on-primary-container font-label text-label-lg hover:bg-light-primary transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-[20px]" aria-hidden="true">my_location</span>
+              <span data-design-text-token="label-lg">Check Out (06:00 PM)</span>
+            </button>
+            <button data-role="admin-only" data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="inline-flex items-center gap-2 px-4 py-3 rounded-DEFAULT bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant font-label text-label-lg hover:bg-light-surface-container-low transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">download</span>
+              <span data-design-text-token="label-lg">Export Log</span>
+            </button>
+          </div>
+        </section>
+
+        <!-- Geofence Zone Visualizer + Policy Rules -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <!-- Left: Visual Geofence Radar & Policy Config (5 cols) -->
+          <section class="lg:col-span-5 flex flex-col gap-4">
+            <article class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-6 flex flex-col gap-4">
+              <header class="flex items-center justify-between">
+                <div>
+                  <h2 class="font-headline text-headline-sm text-light-on-surface">Active Geofence Zone</h2>
+                  <p class="font-body text-body-sm text-light-on-surface-variant">Sapphire Office · Gulberg III, Lahore</p>
+                </div>
+                <span class="px-2.5 py-0.5 rounded-full bg-info-container text-on-info-container font-label text-label-sm tabular-nums">150m Radius</span>
+              </header>
+
+              <!-- Clean Geometric Geofence Radar Graphic -->
+              <div class="relative h-56 rounded-DEFAULT bg-light-surface-container-low border border-light-outline-variant flex items-center justify-center overflow-hidden">
+                <div class="w-44 h-44 rounded-full border-2 border-dashed border-light-primary-container bg-info-container/40 flex items-center justify-center relative">
+                  <div class="w-12 h-12 rounded-full bg-light-primary-container text-light-on-primary-container flex items-center justify-center">
+                    <span class="material-symbols-outlined text-[24px]" aria-hidden="true">apartment</span>
+                  </div>
+                  <!-- Employee Pin -->
+                  <div class="absolute top-6 right-8 flex items-center gap-1 px-2 py-0.5 rounded-full bg-success text-on-success font-label text-label-sm">
+                    <span class="material-symbols-outlined text-[14px]" aria-hidden="true">person_pin_circle</span>
+                    <span>You (42m)</span>
+                  </div>
+                </div>
+                <span class="absolute bottom-2.5 left-3 font-mono text-mono-sm text-light-on-surface-variant tabular-nums">31.5204° N, 74.3587° E</span>
+              </div>
+
+              <!-- HR Admin Geofence Policy Controls (Hidden in Employee View) -->
+              <div data-role="admin-only" class="pt-4 border-t border-light-outline-variant flex flex-col gap-3">
+                <div class="flex items-center justify-between">
+                  <h3 class="font-title text-title-sm text-light-on-surface">Geofence Policy Settings</h3>
+                  <span class="font-label text-label-sm text-light-primary-container">Admin Only</span>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                  <label class="flex flex-col gap-1">
+                    <span class="font-label text-label-sm text-light-on-surface-variant">Allowed Radius (m)</span>
+                    <input type="number" value="150" class="px-3 py-2 rounded-DEFAULT bg-light-surface-container-lowest border border-light-outline-variant font-mono text-mono-md text-light-on-surface tabular-nums">
+                  </label>
+                  <label class="flex flex-col gap-1">
+                    <span class="font-label text-label-sm text-light-on-surface-variant">Late Grace (mins)</span>
+                    <input type="number" value="15" class="px-3 py-2 rounded-DEFAULT bg-light-surface-container-lowest border border-light-outline-variant font-mono text-mono-md text-light-on-surface tabular-nums">
+                  </label>
+                </div>
+                <button type="button" class="w-full py-2 rounded-DEFAULT bg-light-primary-container text-light-on-primary-container font-label text-label-md hover:bg-light-primary transition-colors duration-state-change">
+                  Save Geofence Policy
+                </button>
+              </div>
+            </article>
+          </section>
+
+          <!-- Right: Attendance Log Table (7 cols) -->
+          <section class="lg:col-span-7 flex flex-col gap-4">
+            <div class="flex items-center justify-between gap-4">
+              <div>
+                <h2 class="font-headline text-headline-md text-light-on-surface">Daily Attendance Log</h2>
+                <p class="font-body text-body-sm text-light-on-surface-variant">Real-time check-ins verified against Sapphire Technologies geofence policies.</p>
+              </div>
+              <span class="font-mono text-mono-md text-light-on-surface-variant tabular-nums">09 Dec 2026</span>
+            </div>
+
+            <!-- Table (Copied from Component Kit) -->
+            <div data-component-id="table-standard" data-component-type="table" data-component-variant="standard" class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md overflow-hidden">
+              <table class="w-full text-left border-collapse">
+                <thead class="bg-light-surface-container-low border-b border-light-outline-variant">
+                  <tr>
+                    <th scope="col" class="px-4 py-3 text-light-on-surface-variant font-label text-label-md">
+                      <span data-design-text-token="label-md">Employee</span>
+                    </th>
+                    <th scope="col" class="px-4 py-3 text-light-on-surface-variant font-label text-label-md">
+                      <span data-design-text-token="label-md">Check-In</span>
+                    </th>
+                    <th scope="col" class="px-4 py-3 text-light-on-surface-variant font-label text-label-md">
+                      <span data-design-text-token="label-md">Distance</span>
+                    </th>
+                    <th scope="col" class="px-4 py-3 text-light-on-surface-variant font-label text-label-md">
+                      <span data-design-text-token="label-md">Policy Status</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-light-outline-variant">
+                  <tr class="hover:bg-light-surface-container-low transition-colors duration-state-change">
+                    <td class="px-4 py-3.5 font-body text-body-md text-light-on-surface">
+                      <span data-design-text-token="body-md">Khurraim Nouman (017)</span>
+                    </td>
+                    <td class="px-4 py-3.5 font-mono text-mono-md text-light-on-surface tabular-nums">
+                      <span data-design-text-token="mono-md">09:02 AM</span>
+                    </td>
+                    <td class="px-4 py-3.5 font-mono text-mono-md text-light-on-surface-variant tabular-nums">42m</td>
+                    <td class="px-4 py-3.5">
+                      <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-success-container text-on-success-container font-label text-label-md">On Time · Verified</span>
+                    </td>
+                  </tr>
+                  <tr class="hover:bg-light-surface-container-low transition-colors duration-state-change">
+                    <td class="px-4 py-3.5 font-body text-body-md text-light-on-surface">
+                      <span data-design-text-token="body-md">Sarfaraz Ahmad (017-M)</span>
+                    </td>
+                    <td class="px-4 py-3.5 font-mono text-mono-md text-light-on-surface tabular-nums">
+                      <span data-design-text-token="mono-md">08:51 AM</span>
+                    </td>
+                    <td class="px-4 py-3.5 font-mono text-mono-md text-light-on-surface-variant tabular-nums">18m</td>
+                    <td class="px-4 py-3.5">
+                      <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-success-container text-on-success-container font-label text-label-md">On Time · Verified</span>
+                    </td>
+                  </tr>
+                  <tr class="hover:bg-light-surface-container-low transition-colors duration-state-change">
+                    <td class="px-4 py-3.5 font-body text-body-md text-light-on-surface">
+                      <span data-design-text-token="body-md">Zainab Raza (024)</span>
+                    </td>
+                    <td class="px-4 py-3.5 font-mono text-mono-md text-light-on-surface tabular-nums">
+                      <span data-design-text-token="mono-md">09:22 AM</span>
+                    </td>
+                    <td class="px-4 py-3.5 font-mono text-mono-md text-light-on-surface-variant tabular-nums">110m</td>
+                    <td class="px-4 py-3.5">
+                      <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-warning-container text-on-warning-container font-label text-label-md">Late (+7m Grace)</span>
+                    </td>
+                  </tr>
+                  <tr class="hover:bg-light-surface-container-low transition-colors duration-state-change">
+                    <td class="px-4 py-3.5 font-body text-body-md text-light-on-surface">
+                      <span data-design-text-token="body-md">Hamza Khalid (031)</span>
+                    </td>
+                    <td class="px-4 py-3.5 font-mono text-mono-md text-light-on-surface tabular-nums">
+                      <span data-design-text-token="mono-md">09:05 AM</span>
+                    </td>
+                    <td class="px-4 py-3.5 font-mono text-mono-md text-light-on-surface-variant tabular-nums">640m</td>
+                    <td class="px-4 py-3.5">
+                      <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-light-error-container text-light-on-error-container font-label text-label-md">Outside Geofence</span>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <script>
+    function setRole(role) {
+      const isEmployee = role === 'employee';
+      document.querySelectorAll('[data-role="admin-only"]').forEach(el => {
+        el.classList.toggle('hidden', isEmployee);
+      });
+      const badge = document.getElementById('role-badge');
+      if (badge) {
+        badge.textContent = isEmployee ? 'Role: Employee' : 'Role: HR Admin';
+        badge.classList.toggle('bg-info-container', !isEmployee);
+        badge.classList.toggle('text-on-info-container', !isEmployee);
+        badge.classList.toggle('bg-success-container', isEmployee);
+        badge.classList.toggle('text-on-success-container', isEmployee);
+      }
+      const sidebarRole = document.getElementById('sidebar-user-role');
+      if (sidebarRole) {
+        sidebarRole.textContent = isEmployee ? 'ID: 17 · Employee' : 'ID: 17 · HR Admin';
+      }
+      document.querySelectorAll('[data-role-btn]').forEach(btn => {
+        const active = btn.getAttribute('data-role-btn') === role;
+        btn.classList.toggle('bg-light-surface-container-lowest', active);
+        btn.classList.toggle('text-light-on-surface', active);
+        btn.classList.toggle('text-light-on-surface-variant', !active);
+      });
+    }
+
+    function toggleSidebar() {
+      const sidebar = document.getElementById('app-sidebar');
+      const logo = document.getElementById('sidebar-logo');
+      const icon = document.getElementById('sidebar-toggle-icon');
+      const collapsed = sidebar.classList.toggle('w-20');
+      sidebar.classList.toggle('w-64', !collapsed);
+      if (logo) logo.classList.toggle('hidden', collapsed);
+      document.querySelectorAll('.sidebar-label').forEach(el => {
+        el.classList.toggle('hidden', collapsed);
+      });
+      document.querySelectorAll('.sidebar-nav-link, .sidebar-user-card').forEach(el => {
+        el.classList.toggle('justify-center', collapsed);
+      });
+      if (icon) icon.textContent = collapsed ? 'menu' : 'menu_open';
+    }
+  </script>
+
+
+</body></html>

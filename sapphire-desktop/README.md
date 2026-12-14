@@ -1,0 +1,54 @@
+# Sapphire EMS — Desktop App (Rust + Tauri 2)
+
+Windows desktop client for Sapphire HR / EMS, built from the Stitch "Sapphire HR" design.
+All data goes through the Laravel API in `../sapphire-api` (MySQL behind it).
+
+## Prerequisites (one-time)
+
+- **Node.js LTS** — https://nodejs.org
+- **Rust** — https://rustup.rs (default options)
+- **Microsoft C++ Build Tools** — https://visualstudio.microsoft.com/visual-cpp-build-tools/ → "Desktop development with C++"
+- WebView2 is already included in Windows 10/11.
+
+## Run
+
+1. Start the API first (`../sapphire-api/start-api.bat`).
+2. Double-click **`run-dev.bat`** — installs npm packages, compiles Rust and opens the app.
+3. To build the Windows installer: double-click **`build-app.bat`** → `src-tauri\target\release\bundle\nsis\Sapphire EMS_1.0.0_x64-setup.exe`.
+
+The app always connects to the live API at `https://ems.sapphiretechnologies.us/api/v1` (set in `src-tauri/src/api.rs` → `API_BASE_URL`). To point it elsewhere, change that line and rebuild.
+
+## Screens (from the Stitch design)
+
+| HR Admin role | Employee role |
+|---|---|
+| Company profile & events (edit profile, create / edit / delete events, RSVP counts) | Company & events (RSVP, add to calendar `.ics`) |
+| Create event (live feed preview, audience, geofence impact) | My profile (photo upload, documents, assets, balances) |
+| Employee directory + 3-column profile (leave / attendance / documents / assets tabs, reset password, deactivate) | Geo-fence check-in / check-out with live radar + history |
+| Register / edit employee (personal, employment + geofence, payroll, RBAC) | My leave entitlements + history (withdraw pending) |
+| Geo-fenced attendance: policy settings, daily log, CSV export | Request leave (live policy check, backup colleague, document upload) |
+| Leave types & policies + approval queue (approve / decline with note) | Notifications, change password |
+| RBAC & policies: geofence zones, departments, shifts | |
+
+Navigation is decided by the signed-in role: HR Admins see only the admin screens, employees see only the self-service screens.
+
+## Security design
+
+- The Sanctum token is held **only in Rust memory** (`src-tauri/src/api.rs`) — never in JavaScript, localStorage or on disk. Closing the app or signing out ends the session.
+- The web view can only call API *paths*; Rust refuses any URL that would send the token to another host.
+- Strict Content-Security-Policy (no inline scripts, no remote scripts); fonts and icons are bundled locally.
+- Geofence verification and leave rules are enforced by the API, not the UI.
+
+## Check-in location
+
+Check-in uses Windows location services. Turn on **Settings → Privacy & security → Location** and **Let desktop apps access your location**. HR can set a zone's centre to their current position from Geo-Fence Attendance → *Use my current location as zone center*.
+
+## Project layout
+
+```
+src/                 web UI (Vite + Tailwind, design tokens from Stitch)
+  views/             one file per screen
+  api.js             calls into Rust commands
+src-tauri/src/api.rs secure HTTP bridge (reqwest + token vault)
+src-tauri/tauri.conf.json  window, CSP, installer settings
+```
