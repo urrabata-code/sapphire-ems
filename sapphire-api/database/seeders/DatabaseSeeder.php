@@ -55,7 +55,7 @@ class DatabaseSeeder extends Seeder
 
         // Super Admin — no attendance, no leave.
         $super = User::create(['status' => 'active'] + [
-            'employee_code' => '001', 'login_id' => '10001', 'name' => 'Usman Nadeem', 'email' => 'usman.nadeem@sapphiretechnologies.us',
+            'employee_code' => '001', 'login_id' => '10001', 'name' => 'Usman Nadeem', 'email' => 'usman@sapphiretechnologies.us',
             'password' => 'Admin@123', 'role' => 'superadmin', 'designation' => 'Super Admin', 'department_id' => $mgmt->id,
         ]);
 

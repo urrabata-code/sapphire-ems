@@ -53,7 +53,7 @@ After pulling new code, double-click **`update-database.bat`** (runs `php artisa
 
 | Role | Name | Email | Login ID | Password |
 |---|---|---|---|---|
-| Super Admin (no attendance / leave) | Usman Nadeem | usman.nadeem@sapphiretechnologies.us | 10001 | `Admin@123` |
+| Super Admin (no attendance / leave) | Usman Nadeem | usman@sapphiretechnologies.us | 10001 | `Admin@123` |
 | HR Manager | HR Manager | hr@sapphiretechnologies.us | 10002 | `Manager@123` |
 | Team Lead — IT | Sarfraz Ahmed | sarfraz.ahmed@sapphiretechnologies.us | 10003 | `Lead@1234` |
 | Employee — IT (reports to Sarfraz) | Khurraim | khurraim@sapphiretechnologies.us | 10004 | `Employee@123` |
