@@ -66,7 +66,7 @@ export async function renderSettings() {
             <div class="flex items-center gap-2">${icon('my_location', 'text-[20px] text-light-primary-container')}<h2 class="font-title text-title-md">Geofence Zones</h2></div>
             <button type="button" data-add="zone" class="${C.btnPrimarySm}">${icon('add', 'text-[18px]')}Add Zone</button>
           </div>
-          ${zones.length ? `<table class="w-full text-left border-collapse">
+          ${zones.length ? `<div class="overflow-x-auto"><table class="w-full text-left border-collapse">
             <thead class="bg-light-surface-container-low border-b border-light-outline-variant"><tr>
               <th class="${C.th}">Zone</th><th class="${C.th}">Center</th><th class="${C.th}">Radius</th><th class="${C.th}">Grace</th><th class="${C.th}">Staff</th><th class="${C.th}"></th></tr></thead>
             <tbody class="divide-y divide-light-outline-variant">
@@ -77,7 +77,7 @@ export async function renderSettings() {
                 <td class="${C.tdMono}">${z.grace_minutes}m</td>
                 <td class="${C.tdMono}">${z.employees}</td>
                 <td class="px-4 py-3.5 text-right whitespace-nowrap">${rowActions('zone', z.id)}</td></tr>`).join('')}
-            </tbody></table>` : emptyState('location_off', 'No zones')}
+            </tbody></table></div>` : emptyState('location_off', 'No zones')}
         </article>
 
         <div class="grid grid-cols-1 md:grid-cols-2 gap-6">

@@ -30,14 +30,16 @@ export function mountShell(root) {
   root.replaceChildren(app);
   app.innerHTML = `
   <div class="h-full flex bg-light-surface text-light-on-surface">
-    <aside id="app-sidebar" class="w-64 shrink-0 h-full bg-light-surface-container-lowest border-r border-light-outline-variant flex flex-col justify-between transition-[width] duration-state-change">
+    <div id="sidebar-backdrop" class="fixed inset-0 z-40 bg-light-on-surface/40 hidden lg:hidden" aria-hidden="true"></div>
+    <aside id="app-sidebar" class="fixed inset-y-0 left-0 z-50 w-72 max-w-[85vw] -translate-x-full lg:translate-x-0 lg:static lg:z-auto lg:w-64 shrink-0 h-full bg-light-surface-container-lowest border-r border-light-outline-variant flex flex-col justify-between transition-[transform,width] duration-state-change">
       <div class="min-h-0 flex flex-col">
         <div class="h-20 px-4 border-b border-light-outline-variant flex items-center justify-between gap-2">
           <img id="sidebar-logo" src="${logoUrl}" alt="Sapphire Technologies" class="h-10 w-auto object-contain">
           <img id="sidebar-mark" src="${markUrl}" alt="Sapphire" class="hidden w-8 h-8 object-contain">
-          <button type="button" data-action="toggle-sidebar" aria-label="Toggle sidebar" class="${C.btnIcon} shrink-0">
+          <button type="button" data-action="toggle-sidebar" aria-label="Collapse sidebar" class="${C.btnIcon} shrink-0 hidden lg:inline-flex">
             <span id="sidebar-toggle-icon" class="material-symbols-outlined text-[20px]" aria-hidden="true">menu_open</span>
           </button>
+          <button type="button" data-action="close-drawer" aria-label="Close menu" class="${C.btnIcon} shrink-0 lg:hidden">${icon('close')}</button>
         </div>
         <nav id="app-nav" class="p-3 flex flex-col gap-1 overflow-y-auto" aria-label="Main navigation"></nav>
       </div>
@@ -55,24 +57,25 @@ export function mountShell(root) {
     </aside>
 
     <div class="flex-1 min-w-0 flex flex-col h-full">
-      <header class="h-16 shrink-0 bg-light-surface-container-lowest border-b border-light-outline-variant px-6 flex items-center justify-between gap-4 z-20">
-        <div class="flex items-center gap-2.5 min-w-0">
+      <header class="h-16 shrink-0 bg-light-surface-container-lowest border-b border-light-outline-variant px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-4 z-20">
+        <div class="flex items-center gap-2 sm:gap-2.5 min-w-0">
+          <button type="button" data-action="open-drawer" aria-label="Open menu" aria-controls="app-sidebar" aria-expanded="false" class="${C.btnIcon} shrink-0 lg:hidden">${icon('menu')}</button>
           <span id="page-title" class="font-title text-title-md text-light-on-surface truncate"></span>
-          <span id="role-badge" class="px-2.5 py-0.5 rounded-full font-label text-label-sm whitespace-nowrap"></span>
+          <span id="role-badge" class="hidden sm:inline-block px-2.5 py-0.5 rounded-full font-label text-label-sm whitespace-nowrap"></span>
         </div>
-        <div class="flex items-center gap-3">
+        <div class="flex items-center gap-1 sm:gap-3 shrink-0">
           <button type="button" data-action="help" aria-label="Help" class="${C.btnIcon}">${icon('help_outline')}</button>
           <div class="relative">
             <button type="button" data-action="notifications" aria-label="Notifications" class="${C.btnIcon} relative">
               ${icon('notifications')}
               <span id="notif-dot" class="hidden absolute top-1.5 right-1.5 min-w-[16px] h-4 px-1 rounded-full bg-light-error text-light-on-error font-label text-[10px] leading-4 text-center"></span>
             </button>
-            <div id="notif-panel" class="hidden absolute right-0 top-full mt-2 w-96 z-30 ${C.card} shadow-lg"></div>
+            <div id="notif-panel" class="hidden absolute right-0 top-full mt-2 w-[calc(100vw-1.5rem)] max-w-sm sm:w-96 z-30 ${C.card} shadow-lg"></div>
           </div>
         </div>
       </header>
       <div id="main-scroll" class="flex-1 overflow-y-auto">
-        <main id="app-main" class="p-6 max-w-7xl w-full mx-auto"></main>
+        <main id="app-main" class="p-3 sm:p-6 max-w-7xl w-full mx-auto"></main>
       </div>
     </div>
   </div>`;
@@ -90,6 +93,10 @@ export function mountShell(root) {
   };
 
   on(app, 'click', '[data-action="toggle-sidebar"]', toggleSidebar);
+  on(app, 'click', '[data-action="open-drawer"]', () => setDrawer(true));
+  on(app, 'click', '[data-action="close-drawer"]', () => setDrawer(false));
+  on(app, 'click', '#sidebar-backdrop', () => setDrawer(false));
+  on(app, 'click', '#app-nav a', () => setDrawer(false));
   on(app, 'click', '[data-action="help"]', showHelp);
   on(app, 'click', '[data-action="notifications"]', toggleNotifications);
   on(app, 'click', '[data-action="user-menu"]', () => {
@@ -128,7 +135,7 @@ export function renderChrome() {
   document.getElementById('sidebar-user-name').textContent = u.name;
   document.getElementById('sidebar-user-role').textContent = `ID: ${u.employee_code} · ${roleLabel()}`;
   els.badge.textContent = `Role: ${roleLabel()}`;
-  els.badge.className = `px-2.5 py-0.5 rounded-full font-label text-label-sm whitespace-nowrap ${tone}`;
+  els.badge.className = `hidden sm:inline-block px-2.5 py-0.5 rounded-full font-label text-label-sm whitespace-nowrap ${tone}`;
 
   els.userMenu.innerHTML = `
     <div class="px-3 py-2 border-b border-light-outline-variant mb-1">
@@ -179,18 +186,38 @@ export function highlightNav() {
   });
 }
 
+const isDesktopWidth = () => window.matchMedia('(min-width: 1024px)').matches;
+
+/** Small screens: the sidebar slides in over the page. */
+export function setDrawer(open) {
+  if (!els.sidebar) return;
+  const show = open && !isDesktopWidth();
+  els.sidebar.classList.toggle('-translate-x-full', !show);
+  els.sidebar.classList.toggle('translate-x-0', show);
+  els.sidebar.classList.toggle('shadow-2xl', show);
+  document.getElementById('sidebar-backdrop')?.classList.toggle('hidden', !show);
+  els.app.querySelector('[data-action="open-drawer"]')?.setAttribute('aria-expanded', String(show));
+  if (show) els.sidebar.querySelector('a, button')?.focus();
+}
+
+window.addEventListener('keydown', (e) => { if (e.key === 'Escape') setDrawer(false); });
+window.addEventListener('hashchange', () => setDrawer(false));
+window.matchMedia('(min-width: 1024px)').addEventListener('change', () => { setDrawer(false); applyCollapsed(); });
+
 function toggleSidebar() {
   collapsed = !collapsed;
   applyCollapsed();
 }
 function applyCollapsed() {
-  els.sidebar.classList.toggle('w-20', collapsed);
-  els.sidebar.classList.toggle('w-64', !collapsed);
-  document.getElementById('sidebar-logo').classList.toggle('hidden', collapsed);
-  document.getElementById('sidebar-mark').classList.toggle('hidden', true);
-  document.getElementById('sidebar-toggle-icon').textContent = collapsed ? 'menu' : 'menu_open';
-  els.sidebar.querySelectorAll('.sidebar-label').forEach((n) => n.classList.toggle('hidden', collapsed));
-  els.sidebar.querySelectorAll('.sidebar-nav-link, .sidebar-user-card').forEach((n) => n.classList.toggle('justify-center', collapsed));
+  if (!els.sidebar) return;
+  // Collapsing to icons is a desktop feature; the mobile drawer is always full width.
+  const c = collapsed && isDesktopWidth();
+  els.sidebar.classList.toggle('lg:w-20', c);
+  els.sidebar.classList.toggle('lg:w-64', !c);
+  document.getElementById('sidebar-logo').classList.toggle('hidden', c);
+  document.getElementById('sidebar-toggle-icon').textContent = c ? 'menu' : 'menu_open';
+  els.sidebar.querySelectorAll('.sidebar-label').forEach((n) => n.classList.toggle('hidden', c));
+  els.sidebar.querySelectorAll('.sidebar-nav-link, .sidebar-user-card').forEach((n) => n.classList.toggle('justify-center', c));
 }
 
 /** Give a view a fresh root element (old listeners die with the old root). */

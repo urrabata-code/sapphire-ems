@@ -164,11 +164,11 @@ export function toast(message, type = 'success', ms = 3800) {
 // ---------- modals ----------
 export function openModal({ title, subtitle = '', body = '', width = 'max-w-2xl', onMount } = {}) {
   const wrap = document.createElement('div');
-  wrap.className = 'fixed inset-0 z-40 bg-light-on-surface/40 flex items-center justify-center p-4';
+  wrap.className = 'fixed inset-0 z-[60] bg-light-on-surface/40 flex items-center justify-center p-3 sm:p-4';
   wrap.setAttribute('role', 'dialog');
   wrap.setAttribute('aria-modal', 'true');
   wrap.innerHTML = `
-    <div class="fade-in bg-light-surface-container-lowest border border-light-outline-variant rounded-md ${width} w-full max-h-[90vh] overflow-y-auto p-6 flex flex-col gap-5">
+    <div class="fade-in bg-light-surface-container-lowest border border-light-outline-variant rounded-md ${width} w-full max-h-[90vh] overflow-y-auto p-4 sm:p-6 flex flex-col gap-5">
       <div class="flex items-start justify-between gap-4 border-b border-light-outline-variant pb-4">
         <div>
           <h2 class="font-headline text-headline-md text-light-on-surface">${esc(title)}</h2>
