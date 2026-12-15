@@ -125,6 +125,7 @@ export function showErrors(form, err) {
   const errors = err?.errors || {};
   let unplaced = [];
   for (const [field, msgs] of Object.entries(errors)) {
+    if (field === 'detail') continue; // technical cause; the main message is shown instead
     const base = field.split('.')[0];
     const input = form.querySelector(`[name="${CSS.escape(base)}"]`);
     if (input) {
@@ -134,7 +135,7 @@ export function showErrors(form, err) {
       unplaced = unplaced.concat(msgs);
     }
   }
-  if (!Object.keys(errors).length) unplaced = [err?.message || 'Something went wrong.'];
+  if (!Object.keys(errors).filter((k) => k !== 'detail').length) unplaced = [err?.message || 'Something went wrong.'];
   if (unplaced.length) toast(unplaced.join(' · '), 'error', 6000);
   form.querySelector('.ring-light-error')?.focus();
 }

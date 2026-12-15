@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Mail\PasswordResetCode;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -40,14 +41,15 @@ class PasswordResetController extends Controller
             ]);
 
             try {
-                Mail::raw(
-                    "Hello {$user->name},\n\nYour Sapphire EMS password reset code is: {$code}\n\n"
-                    .'It expires in '.self::MINUTES." minutes. If you did not ask for this, you can ignore this email.\n\nSapphire Technologies",
-                    fn ($m) => $m->to($user->email, $user->name)->subject('Your Sapphire EMS password reset code')
-                );
+                Mail::to($user->email, $user->name)->send(new PasswordResetCode($user, $code, self::MINUTES));
+                Log::warning('Password reset code emailed to '.$user->email.' via '.config('mail.default').'.');
             } catch (\Throwable $e) {
-                Log::error('Password reset email failed: '.$e->getMessage());
+                Log::error('Password reset email to '.$user->email.' FAILED: '.$e->getMessage());
             }
+        }
+
+        if (! $user) {
+            Log::warning("Password reset requested for {$email}: no active user has this email, so no code was sent.");
         }
 
         // Same answer whether or not the email exists (no account discovery).
