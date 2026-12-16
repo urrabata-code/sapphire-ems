@@ -7,17 +7,20 @@
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::{collections::HashMap, sync::Mutex, time::Duration};
-use tauri::{AppHandle, State};
+use std::{collections::HashMap, path::PathBuf, sync::Mutex, time::Duration};
+use tauri::{AppHandle, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 
-/// API address, fixed at build time so the session token can never be pointed at another host.
+/// Default API address for a fresh install (no saved choice yet).
 /// Development default: the local Laravel server (`php artisan serve`).
-/// For a release build set it first, e.g.  set SAPPHIRE_API_URL=https://ems.sapphiretechnologies.us/api/v1
+/// A build can change the default with  set SAPPHIRE_API_URL=https://ems.sapphiretechnologies.us/api/v1
+/// Users can switch server on the sign-in screen (Server settings); the choice is saved.
 pub const API_BASE_URL: &str = match option_env!("SAPPHIRE_API_URL") {
     Some(url) => url,
     None => "http://127.0.0.1:8000/api/v1",
 };
+pub const LOCAL_API_URL: &str = "http://127.0.0.1:8000/api/v1";
+pub const LIVE_API_URL: &str = "https://ems.sapphiretechnologies.us/api/v1";
 
 /// The only endpoints the app may call without a signed-in session.
 const PUBLIC_PATHS: [&str; 2] = ["/auth/forgot-password", "/auth/reset-password"];
@@ -25,11 +28,14 @@ const PUBLIC_PATHS: [&str; 2] = ["/auth/forgot-password", "/auth/reset-password"
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Config {
     pub api_base_url: String,
+    /// Read-only presets shown in Server settings.
+    #[serde(default)]
+    pub presets: Vec<(String, String)>,
 }
 
 impl Default for Config {
     fn default() -> Self {
-        Self { api_base_url: API_BASE_URL.to_string() }
+        Self { api_base_url: API_BASE_URL.to_string(), presets: presets() }
     }
 }
 
@@ -37,6 +43,14 @@ pub struct AppState {
     client: reqwest::Client,
     token: Mutex<Option<String>>,
     config: Mutex<Config>,
+    config_path: PathBuf,
+}
+
+fn presets() -> Vec<(String, String)> {
+    vec![
+        ("Local (this PC)".into(), LOCAL_API_URL.into()),
+        ("Live (ems.sapphiretechnologies.us)".into(), LIVE_API_URL.into()),
+    ]
 }
 
 #[derive(Serialize, Debug)]
@@ -54,8 +68,16 @@ impl ApiError {
 
 impl AppState {
     pub fn load(app: &AppHandle) -> Result<Self, Box<dyn std::error::Error>> {
-        let _ = app; // address is fixed at build time; no local settings file
-        let config = Config::default();
+        // Saved server choice lives in the app's config folder (e.g. %APPDATA%\\us.sapphiretechnologies.ems\\config.json).
+        let dir = app.path().app_config_dir()?;
+        std::fs::create_dir_all(&dir)?;
+        let config_path = dir.join("config.json");
+        let mut config = std::fs::read_to_string(&config_path)
+            .ok()
+            .and_then(|s| serde_json::from_str::<Config>(&s).ok())
+            .filter(|c| validate_base_url(&c.api_base_url).is_ok())
+            .unwrap_or_default();
+        config.presets = presets();
 
         let client = reqwest::Client::builder()
             .timeout(Duration::from_secs(30))
@@ -63,7 +85,7 @@ impl AppState {
             .user_agent(concat!("SapphireEMS-Desktop/", env!("CARGO_PKG_VERSION")))
             .build()?;
 
-        Ok(Self { client, token: Mutex::new(None), config: Mutex::new(config) })
+        Ok(Self { client, token: Mutex::new(None), config: Mutex::new(config), config_path })
     }
 
     fn base_url(&self) -> String {
@@ -162,6 +184,34 @@ fn parse_method(method: &str) -> Result<reqwest::Method, ApiError> {
 #[tauri::command]
 pub fn get_config(state: State<'_, AppState>) -> Config {
     state.config.lock().unwrap().clone()
+}
+
+fn validate_base_url(url: &str) -> Result<String, ApiError> {
+    let trimmed = url.trim().trim_end_matches('/').to_string();
+    let parsed = reqwest::Url::parse(&trimmed).map_err(|_| ApiError::new(422, "Enter a full address, e.g. https://ems.sapphiretechnologies.us/api/v1"))?;
+    if !matches!(parsed.scheme(), "http" | "https") || parsed.host_str().is_none() || parsed.query().is_some() || parsed.fragment().is_some() {
+        return Err(ApiError::new(422, "The address must start with http:// or https:// and have no ? or #."));
+    }
+    if parsed.scheme() == "http" {
+        let host = parsed.host_str().unwrap_or_default();
+        let local = host == "localhost" || host == "127.0.0.1" || host == "::1" || host.starts_with("192.168.") || host.starts_with("10.") || host.ends_with(".local");
+        if !local {
+            return Err(ApiError::new(422, "Use https:// for internet servers (plain http is only allowed for this PC or the office network)."));
+        }
+    }
+    Ok(trimmed)
+}
+
+/// Switch server and remember the choice. Signs out first: a token is never sent to a different server.
+#[tauri::command]
+pub fn set_api_base_url(state: State<'_, AppState>, url: String) -> Result<Config, ApiError> {
+    let url = validate_base_url(&url)?;
+    let cfg = Config { api_base_url: url, presets: presets() };
+    std::fs::write(&state.config_path, serde_json::to_string_pretty(&serde_json::json!({ "api_base_url": cfg.api_base_url })).unwrap())
+        .map_err(|e| ApiError::new(500, format!("Could not save settings: {e}")))?;
+    *state.config.lock().unwrap() = cfg.clone();
+    state.set_token(None);
+    Ok(cfg)
 }
 
 #[tauri::command]

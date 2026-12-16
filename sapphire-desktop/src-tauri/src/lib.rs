@@ -13,6 +13,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             api::get_config,
+            api::set_api_base_url,
             api::test_connection,
             api::login,
             api::logout,

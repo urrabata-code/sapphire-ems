@@ -102,5 +102,7 @@ export const logout = () => call('logout');
 export const hasSession = () => call('has_session');
 export const getConfig = () => call('get_config');
 export const testConnection = () => call('test_connection');
+/** Desktop only: switch API server (saved; signs out). */
+export const setApiBaseUrl = (url) => call('set_api_base_url', { url });
 export const downloadFile = (path, suggestedName) => call('download_file', { path, suggestedName });
 export const saveTextFile = (content, suggestedName) => call('save_text_file', { content, suggestedName });

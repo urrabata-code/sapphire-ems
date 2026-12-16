@@ -1,6 +1,6 @@
 import logoUrl from '../assets/logo-wide.png';
 import markUrl from '../assets/mark.png';
-import { login, testConnection, getConfig, publicPost } from '../api.js';
+import { login, testConnection, getConfig, publicPost, setApiBaseUrl, isDesktop } from '../api.js';
 import { C, esc, icon, field, input, showErrors, withBusy, toast, openModal, formData } from '../ui.js';
 
 export function renderLogin(app, { message, onSuccess }) {
@@ -48,7 +48,9 @@ export function renderLogin(app, { message, onSuccess }) {
         </form>
         <div class="flex items-center justify-between">
           <span id="api-status" class="inline-flex items-start gap-1.5 font-mono text-mono-sm text-light-on-surface-variant"></span>
-          <span id="api-host" class="font-mono text-mono-sm text-light-outline"></span>
+          ${isDesktop
+            ? `<button type="button" data-action="server" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-light-outline-variant bg-light-surface-container-lowest hover:bg-light-surface-container-low font-label text-label-md text-light-on-surface" title="Server settings">${icon('dns', 'text-[16px] text-light-primary-container')}<span id="api-host"></span>${icon('expand_more', 'text-[16px]')}</button>`
+            : `<span id="api-host" class="font-mono text-mono-sm text-light-outline"></span>`}
         </div>
       </div>
     </section>
@@ -69,7 +71,15 @@ export function renderLogin(app, { message, onSuccess }) {
     }
   }
   checkServer();
-  getConfig().then((c) => { app.querySelector('#api-host').textContent = new URL(c.api_base_url).host; }).catch(() => {});
+  const showServer = (c) => {
+    const preset = (c.presets || []).find(([, url]) => url === c.api_base_url);
+    app.querySelector('#api-host').textContent = preset ? preset[0].split(' (')[0] + ' · ' + new URL(c.api_base_url).host : new URL(c.api_base_url).host;
+  };
+  getConfig().then(showServer).catch(() => {});
+  app.querySelector('[data-action="server"]')?.addEventListener('click', async () => {
+    const cfg = await getConfig();
+    serverSettings(cfg, (next) => { showServer(next); checkServer(); });
+  });
   app.querySelector('[data-action="forgot"]').addEventListener('click', () => forgotPassword(form.elements.login.value.includes('@') ? form.elements.login.value.trim() : ''));
 
   app.querySelector('[data-toggle-pw]').addEventListener('click', (e) => {
@@ -146,6 +156,51 @@ function forgotPassword(prefill = '') {
             toast(r.message, 'success', 6000);
             close();
           } catch (err) { showErrors(f2, err); }
+        });
+      });
+    },
+  });
+}
+
+/** Desktop: choose Local / Live / custom API server. The choice is saved on this PC. */
+function serverSettings(cfg, onSaved) {
+  const presets = cfg.presets || [];
+  const isPreset = presets.some(([, url]) => url === cfg.api_base_url);
+  const option = (value, label, sub, checked) => `
+    <label class="flex items-start gap-3 p-3 rounded-DEFAULT border border-light-outline-variant hover:bg-light-surface-container-low cursor-pointer has-[:checked]:border-light-primary-container has-[:checked]:bg-info-container/40">
+      <input type="radio" name="server" value="${esc(value)}" ${checked ? 'checked' : ''} class="mt-1 text-light-primary-container focus:ring-light-primary-container">
+      <span class="min-w-0"><span class="block font-title text-title-sm text-light-on-surface">${esc(label)}</span><span class="block font-mono text-mono-sm text-light-on-surface-variant break-all">${esc(sub)}</span></span>
+    </label>`;
+  openModal({
+    title: 'Server settings',
+    subtitle: 'Choose which Sapphire API this app connects to. Saved on this PC.',
+    width: 'max-w-lg',
+    body: `<form class="flex flex-col gap-3" novalidate>
+      ${presets.map(([label, url]) => option(url, label, url, url === cfg.api_base_url)).join('')}
+      ${option('custom', 'Custom address', 'Another server, e.g. a staging site', !isPreset)}
+      <div data-custom class="${isPreset ? 'hidden' : ''}">${field('API address', input('custom_url', { value: isPreset ? '' : cfg.api_base_url, placeholder: 'https://example.com/api/v1', mono: true }), { hint: 'Must end with /api/v1. Use https:// for internet servers.' })}</div>
+      <p class="${C.hint}">Switching server signs you out, so your session is never sent to a different server.</p>
+      <div class="flex justify-end gap-3 pt-4 border-t border-light-outline-variant">
+        <button type="button" data-close class="${C.btnSecondarySm}">Cancel</button>
+        <button type="submit" class="${C.btnPrimarySm}">${icon('save', 'text-[18px]')}Save &amp; connect</button>
+      </div></form>`,
+    onMount: ({ el, close }) => {
+      const form = el.querySelector('form');
+      form.addEventListener('change', () => {
+        el.querySelector('[data-custom]').classList.toggle('hidden', form.elements.server.value !== 'custom');
+      });
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const choice = form.elements.server.value;
+        const url = choice === 'custom' ? form.elements.custom_url.value.trim() : choice;
+        if (!url) { showErrors(form, { errors: { custom_url: ['Enter the API address.'] } }); return; }
+        await withBusy(form.querySelector('[type=submit]'), async () => {
+          try {
+            const next = await setApiBaseUrl(url);
+            close();
+            toast('Server saved.');
+            onSaved(next);
+          } catch (err) { showErrors(form, choice === 'custom' ? { errors: { custom_url: [err.message] } } : err); }
         });
       });
     },
