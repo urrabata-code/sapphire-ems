@@ -11,7 +11,7 @@ class Event extends Model
 
     protected $fillable = [
         'title', 'category', 'event_date', 'start_time', 'end_time', 'description', 'location',
-        'audience', 'attendance_impact', 'require_rsvp', 'notify', 'created_by',
+        'audience', 'attendance_impact', 'require_rsvp', 'notify', 'send_email', 'created_by',
     ];
 
     protected function casts(): array
@@ -40,6 +40,7 @@ class Event extends Model
             'attendance_impact' => $this->attendance_impact,
             'require_rsvp' => $this->require_rsvp,
             'notify' => $this->notify,
+            'send_email' => (bool) $this->send_email,
             'rsvp_count' => $this->attendees_count ?? $this->attendees()->count(),
             'my_rsvp' => $viewer ? $this->attendees()->whereKey($viewer->id)->exists() : false,
         ];

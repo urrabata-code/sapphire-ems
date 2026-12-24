@@ -23,7 +23,7 @@ pub const LOCAL_API_URL: &str = "http://127.0.0.1:8000/api/v1";
 pub const LIVE_API_URL: &str = "https://ems.sapphiretechnologies.us/api/v1";
 
 /// The only endpoints the app may call without a signed-in session.
-const PUBLIC_PATHS: [&str; 2] = ["/auth/forgot-password", "/auth/reset-password"];
+const PUBLIC_PATHS: [&str; 3] = ["/auth/forgot-password", "/auth/reset-password", "/auth/register"];
 
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Config {
@@ -291,7 +291,7 @@ pub async fn api_request(
     state.into_json(resp).await
 }
 
-/// Unauthenticated calls, limited to the forgot / reset password endpoints.
+/// Unauthenticated calls, limited to forgot / reset password and self-registration.
 #[tauri::command]
 pub async fn public_request(state: State<'_, AppState>, method: String, path: String, body: Option<Value>) -> Result<Value, ApiError> {
     if !PUBLIC_PATHS.contains(&path.as_str()) {
@@ -335,4 +335,24 @@ fn save_bytes(app: &AppHandle, bytes: &[u8], suggested_name: &str) -> Result<Opt
     let path = file_path.into_path().map_err(|_| ApiError::new(500, "Unsupported save location."))?;
     std::fs::write(&path, bytes).map_err(|e| ApiError::new(500, format!("Could not save the file: {e}")))?;
     Ok(Some(path.to_string_lossy().into_owned()))
+}
+
+/// Windows toast for a new in-app notification. Also flashes the taskbar button if the window is in the background.
+#[tauri::command]
+pub fn show_notification(app: AppHandle, title: String, body: String) -> Result<(), ApiError> {
+    use tauri_plugin_notification::NotificationExt;
+    let title: String = title.chars().take(120).collect();
+    let body: String = body.chars().take(400).collect();
+    app.notification()
+        .builder()
+        .title(title)
+        .body(body)
+        .show()
+        .map_err(|e| ApiError::new(500, &format!("Could not show notification: {e}")))?;
+    if let Some(w) = app.get_webview_window("main") {
+        if !w.is_focused().unwrap_or(true) {
+            let _ = w.request_user_attention(Some(tauri::UserAttentionType::Informational));
+        }
+    }
+    Ok(())
 }

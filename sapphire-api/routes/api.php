@@ -8,12 +8,14 @@ use App\Http\Controllers\Api\DepartmentController;
 use App\Http\Controllers\Api\DocumentController;
 use App\Http\Controllers\Api\EmployeeController;
 use App\Http\Controllers\Api\EventController;
+use App\Http\Controllers\Api\LeaveAdjustmentController;
 use App\Http\Controllers\Api\GeofenceController;
 use App\Http\Controllers\Api\LeaveRequestController;
 use App\Http\Controllers\Api\LeaveTypeController;
 use App\Http\Controllers\Api\LookupController;
 use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\PasswordResetController;
+use App\Http\Controllers\Api\RegistrationController;
 use App\Http\Controllers\Api\WorkTimeController;
 use App\Http\Controllers\Api\ShiftController;
 use Illuminate\Support\Facades\Route;
@@ -23,6 +25,8 @@ Route::prefix('v1')->group(function () {
     Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:login');
     Route::post('/auth/forgot-password', [PasswordResetController::class, 'sendCode'])->middleware('throttle:3,1');
     Route::post('/auth/reset-password', [PasswordResetController::class, 'reset'])->middleware('throttle:10,1');
+    Route::get('/auth/register', [RegistrationController::class, 'options'])->middleware('throttle:30,1');
+    Route::post('/auth/register', [RegistrationController::class, 'submit'])->middleware('throttle:10,10');
 
     Route::middleware(['auth:sanctum', 'active', 'throttle:api'])->group(function () {
         // ---- Every signed-in user -------------------------------------------------
@@ -37,6 +41,7 @@ Route::prefix('v1')->group(function () {
         Route::delete('/events/{event}/rsvp', [EventController::class, 'cancelRsvp']);
 
         Route::get('/me/profile', [EmployeeController::class, 'me']);
+        Route::put('/me/email-preferences', [EmployeeController::class, 'updateEmailPrefs']);
         Route::get('/employees/{employee}', [EmployeeController::class, 'show'])->whereNumber('employee');
         Route::post('/employees/{employee}/avatar', [EmployeeController::class, 'uploadAvatar']);
         Route::post('/employees/{employee}/documents', [DocumentController::class, 'store']);
@@ -90,12 +95,18 @@ Route::prefix('v1')->group(function () {
             Route::put('/events/{event}', [EventController::class, 'update']);
             Route::delete('/events/{event}', [EventController::class, 'destroy']);
 
+            Route::get('/registrations', [RegistrationController::class, 'index']);
+            Route::post('/registrations/{registration}/approve', [RegistrationController::class, 'approve']);
+            Route::post('/registrations/{registration}/reject', [RegistrationController::class, 'reject']);
+
             Route::get('/employees', [EmployeeController::class, 'index']);
             Route::get('/employees/next-code', [EmployeeController::class, 'nextCode']);
             Route::post('/employees', [EmployeeController::class, 'store']);
             Route::put('/employees/{employee}', [EmployeeController::class, 'update']);
             Route::delete('/employees/{employee}', [EmployeeController::class, 'destroy']);
             Route::post('/employees/{employee}/reset-password', [EmployeeController::class, 'resetPassword']);
+            Route::get('/employees/{employee}/leave-adjustments', [LeaveAdjustmentController::class, 'index']);
+            Route::post('/employees/{employee}/leave-adjustments', [LeaveAdjustmentController::class, 'store']);
             Route::post('/employees/{employee}/assets', [AssetController::class, 'store']);
             Route::put('/assets/{asset}', [AssetController::class, 'update']);
             Route::delete('/assets/{asset}', [AssetController::class, 'destroy']);

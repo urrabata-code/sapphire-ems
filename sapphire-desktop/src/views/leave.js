@@ -28,12 +28,8 @@ export function approvalCell(r) {
 
 /** Approve / decline / document handlers, shared by HR and Team Lead screens. */
 export function bindApprovalActions(root, reload) {
-  on(root, 'click', '[data-approve]', async (e, b) => {
-    await withBusy(b, async () => {
-      try { const r = await post(`/leave/requests/${b.dataset.approve}/approve`); toast(r.message); reload(); } catch (err) { toast(err.messages.join(' '), 'error'); }
-    });
-  });
-  on(root, 'click', '[data-decline]', (e, b) => declineModal(b.dataset.decline, reload));
+  on(root, 'click', '[data-approve]', (e, b) => decisionModal(b.dataset.approve, 'approve', reload));
+  on(root, 'click', '[data-decline]', (e, b) => decisionModal(b.dataset.decline, 'decline', reload));
 }
 
 export async function renderLeave() {
@@ -137,7 +133,7 @@ export async function renderLeave() {
             </article>`;
           }
           const parental = b.code === 'parental';
-          const rules = [`${fmtDays(b.base_quota ?? b.quota)} days/yr`, b.carried_over ? `+${fmtDays(b.carried_over)} carried over from last year` : null, b.notice_hours ? `${b.notice_hours}h advance notice required` : null, b.requires_document_after_days ? `Medical document for more than ${b.requires_document_after_days - 1} consecutive days` : null, b.code === 'sick' ? 'Approved by Team Lead' : null, b.used_by_wfh_half_day ? `${fmtDays(b.used_by_wfh_half_day)} used by Work From Home / Half Days` : null].filter(Boolean).join(' · ');
+          const rules = [`${fmtDays(b.base_quota ?? b.quota)} days/yr${b.custom_allowance ? ' (your personal allowance)' : ''}`, b.adjusted ? `${b.adjusted > 0 ? '+' : '−'}${fmtDays(Math.abs(b.adjusted))} adjusted by HR this year` : null, b.carried_over ? `+${fmtDays(b.carried_over)} carried over from last year` : null, b.notice_hours ? `${b.notice_hours}h advance notice required` : null, b.requires_document_after_days ? `Medical document for more than ${b.requires_document_after_days - 1} consecutive days` : null, b.code === 'sick' ? 'Approved by Team Lead' : null, b.used_by_wfh_half_day ? `${fmtDays(b.used_by_wfh_half_day)} used by Work From Home / Half Days` : null].filter(Boolean).join(' · ');
           return `<article class="h-full ${C.card} p-5 flex flex-col justify-between gap-4">
             <div class="flex flex-col gap-2">
               <div class="flex items-center justify-between gap-2"><span class="font-title text-title-md">${esc(b.name)}</span>${pill(parental ? 'Eligible' : b.tag_label, 'success')}</div>
@@ -179,23 +175,31 @@ export async function renderLeave() {
   on(root, 'click', '[data-edit-type]', (e, b) => typeModal(types.find((t) => String(t.id) === b.dataset.editType)));
 }
 
-function declineModal(id, reload = renderLeave) {
+/** Approve or decline with an optional note. The employee gets it in the app, as a pop-up and by email. */
+function decisionModal(id, action, reload = renderLeave) {
+  const approve = action === 'approve';
   openModal({
-    title: 'Decline leave request',
-    subtitle: 'The employee will be notified with your note.',
+    title: approve ? 'Approve leave request' : 'Decline leave request',
+    subtitle: 'The employee is notified in the app, with a pop-up and by email, including your note.',
     width: 'max-w-md',
     body: `<form class="flex flex-col gap-4" novalidate>
-      ${field('Reason (optional)', textarea('note', { rows: 3, placeholder: 'e.g., Overlaps with release week — please pick other dates.' }))}
+      ${field(approve ? 'Note (optional)' : 'Reason (optional)', textarea('note', { rows: 3, placeholder: approve ? 'e.g., Enjoy your time off — please hand over the release tasks to Talha.' : 'e.g., Overlaps with release week — please pick other dates.' }))}
+      <p data-count class="${C.hint} -mt-2 text-right tabular-nums">0 / 191</p>
       <div class="flex justify-end gap-3 pt-4 border-t border-light-outline-variant">
         <button type="button" data-close class="${C.btnSecondarySm}">Cancel</button>
-        <button type="submit" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-DEFAULT bg-light-error text-light-on-error font-label text-label-md hover:opacity-90">Decline Request</button>
+        ${approve
+          ? `<button type="submit" class="${C.btnPrimarySm}">${icon('check', 'text-[18px]')}Approve Request</button>`
+          : `<button type="submit" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-DEFAULT bg-light-error text-light-on-error font-label text-label-md hover:opacity-90">${icon('block', 'text-[18px]')}Decline Request</button>`}
       </div></form>`,
     onMount: ({ el, close }) => {
       const form = el.querySelector('form');
+      const note = form.elements.note;
+      note.maxLength = 191;
+      note.addEventListener('input', () => { el.querySelector('[data-count]').textContent = `${note.value.length} / 191`; });
       form.addEventListener('submit', async (e) => {
         e.preventDefault();
         await withBusy(form.querySelector('[type=submit]'), async () => {
-          try { const r = await post(`/leave/requests/${id}/decline`, formData(form)); toast(r.message); close(); reload(); } catch (err) { showErrors(form, err); }
+          try { const r = await post(`/leave/requests/${id}/${action}`, formData(form)); toast(r.message); close(); reload(); } catch (err) { showErrors(form, err); }
         });
       });
     },

@@ -31,4 +31,14 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->render(function (AuthenticationException $e, Request $request) {
             return response()->json(['message' => 'Your session has expired. Please sign in again.'], 401);
         });
+        // New code uploaded but the database upgrade not run yet: say so instead of a bare "Server Error".
+        $exceptions->render(function (\Illuminate\Database\QueryException $e, Request $request) {
+            if (in_array($e->getCode(), ['42S02', '42S22'], true) && $request->is('api/*')) {
+                \Illuminate\Support\Facades\Log::error('Database upgrade missing: '.$e->getMessage());
+
+                return response()->json([
+                    'message' => 'The server database needs an update before this feature works. Please ask the administrator to run the latest database upgrade (update-database.bat, or the SQL file in database/upgrades on the live site).',
+                ], 503);
+            }
+        });
     })->create();

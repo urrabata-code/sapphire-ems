@@ -18,7 +18,7 @@ class LookupController extends Controller
             'shifts' => Shift::orderBy('id')->get()->map->toApi(),
             'geofences' => Geofence::orderBy('is_remote_exempt')->orderBy('id')->get()->map->toApi(),
             'leave_types' => LeaveType::where('is_active', true)->orderBy('id')->get(),
-            'colleagues' => User::with('department')->where('status', 'active')->orderBy('name')->get()->map->toCard(),
+            'colleagues' => User::with('department')->where('status', 'active')->orderBy('name')->get()->map(fn (User $u) => [...$u->toCard(), 'role' => $u->role]),
         ]);
     }
 }

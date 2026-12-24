@@ -1,7 +1,7 @@
 import logoUrl from '../assets/logo-wide.png';
 import markUrl from '../assets/mark.png';
-import { login, testConnection, getConfig, publicPost, setApiBaseUrl, isDesktop } from '../api.js';
-import { C, esc, icon, field, input, showErrors, withBusy, toast, openModal, formData } from '../ui.js';
+import { login, testConnection, getConfig, publicPost, publicGet, setApiBaseUrl, isDesktop } from '../api.js';
+import { C, esc, icon, field, input, select, showErrors, withBusy, toast, openModal, formData } from '../ui.js';
 
 export function renderLogin(app, { message, onSuccess }) {
   document.title = 'Sign in — Sapphire EMS';
@@ -46,6 +46,9 @@ export function renderLogin(app, { message, onSuccess }) {
           <button type="submit" class="${C.btnPrimary} w-full py-3">${icon('login', 'text-[20px]')}<span>Sign in</span></button>
           <button type="button" data-action="forgot" class="self-center font-label text-label-md text-light-primary-container hover:underline">Forgot password?</button>
         </form>
+        <p class="text-center font-body text-body-md text-light-on-surface-variant">New to Sapphire Technologies?
+          <button type="button" data-action="register" class="font-label text-label-md text-light-primary-container hover:underline">Register yourself</button>
+        </p>
         <div class="flex items-center justify-between">
           <span id="api-status" class="inline-flex items-start gap-1.5 font-mono text-mono-sm text-light-on-surface-variant"></span>
           ${isDesktop
@@ -81,6 +84,11 @@ export function renderLogin(app, { message, onSuccess }) {
     serverSettings(cfg, (next) => { showServer(next); checkServer(); });
   });
   app.querySelector('[data-action="forgot"]').addEventListener('click', () => forgotPassword(form.elements.login.value.includes('@') ? form.elements.login.value.trim() : ''));
+
+  app.querySelector('[data-action="register"]').addEventListener('click', () => registerYourself((email) => {
+    form.elements.login.value = email;
+    form.elements.password.focus();
+  }));
 
   app.querySelector('[data-toggle-pw]').addEventListener('click', (e) => {
     const pw = form.elements.password;
@@ -156,6 +164,195 @@ function forgotPassword(prefill = '') {
             toast(r.message, 'success', 6000);
             close();
           } catch (err) { showErrors(f2, err); }
+        });
+      });
+    },
+  });
+}
+
+/* ---------- self-registration ---------- */
+
+const pad2 = (n) => String(n).padStart(2, '0');
+const isoDaysAgo = (years) => { const d = new Date(); d.setFullYear(d.getFullYear() - years); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`; };
+
+/** Same rules as the server (RegistrationController). Each returns an error message or ''. */
+const REG_RULES = {
+  name: (v) => {
+    if (!v) return 'Enter your full name.';
+    if (v.length < 3) return 'Enter your full name (at least 3 letters).';
+    if (v.length > 120) return 'Name is too long (120 characters max).';
+    if (!/^\p{L}[\p{L}\s.'-]*$/u.test(v)) return 'Use letters only (spaces, dots, apostrophes and hyphens are fine).';
+    return '';
+  },
+  email: (v) => {
+    if (!v) return 'Enter your work email.';
+    if (v.length > 191) return 'Email is too long.';
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v)) return 'Enter a valid email address, e.g. name@sapphiretechnologies.us.';
+    return '';
+  },
+  phone: (v) => {
+    if (!v) return 'Enter your phone number.';
+    if (!/^\+?[0-9 ()-]+$/.test(v)) return 'Use digits only (you may start with + and use spaces or dashes).';
+    const n = v.replace(/\D/g, '').length;
+    if (n < 10 || n > 15) return 'Enter a valid phone number (10 to 15 digits).';
+    return '';
+  },
+  department_id: (v) => (v ? '' : 'Choose your department.'),
+  designation: (v) => {
+    if (!v) return '';
+    if (v.length > 120) return 'Designation is too long (120 characters max).';
+    if (!/^[\p{L}\p{N}\s.,&()/'-]+$/u.test(v)) return 'Designation can only contain letters, numbers and simple punctuation.';
+    return '';
+  },
+  cnic: (v) => (!v || /^\d{5}-?\d{7}-?\d$/.test(v) ? '' : 'CNIC must be 13 digits, e.g. 35202-1234567-1.'),
+  date_of_birth: (v) => {
+    if (!v) return '';
+    if (Number.isNaN(Date.parse(v))) return 'Enter a valid date.';
+    if (v > isoDaysAgo(16)) return 'You must be at least 16 years old.';
+    if (v <= isoDaysAgo(80)) return 'Enter a real date of birth.';
+    return '';
+  },
+  address: (v) => (v && v.length > 191 ? 'Address is too long (191 characters max).' : ''),
+  password: (v) => {
+    if (!v) return 'Choose a password.';
+    if (v.length < 8 || !/\p{L}/u.test(v) || !/\d/.test(v)) return 'Use at least 8 characters with letters and numbers.';
+    if (v.length > 72) return 'Password is too long (72 characters max).';
+    return '';
+  },
+  password_confirmation: (v, f) => (!v ? 'Re-enter your password.' : v !== f.elements.password.value ? 'The passwords do not match.' : ''),
+};
+
+function setFieldError(f, name, msg) {
+  const el = f.elements[name];
+  if (!el) return;
+  f.querySelector(`[data-error-for="${name}"]`)?.remove();
+  el.classList.toggle('ring-1', !!msg);
+  el.classList.toggle('ring-light-error', !!msg);
+  el.classList.toggle('border-light-error', !!msg);
+  el.setAttribute('aria-invalid', msg ? 'true' : 'false');
+  if (msg) el.insertAdjacentHTML('afterend', `<span data-error-for="${esc(name)}" role="alert" class="font-body text-body-sm text-light-error">${esc(msg)}</span>`);
+}
+
+/** Self-registration: the request waits for HR / Super Admin approval before an account exists. */
+function registerYourself(onDone) {
+  openModal({
+    title: 'Register yourself',
+    subtitle: 'Send your details to HR. You can sign in once your registration is approved.',
+    width: 'max-w-2xl',
+    body: `<div data-reg>${icon('progress_activity', 'text-[22px] spin')}</div>`,
+    onMount: async ({ el, close }) => {
+      const host = el.querySelector('[data-reg]');
+      let departments = [];
+      try { departments = (await publicGet('/auth/register')).departments; } catch (err) {
+        host.innerHTML = `<p class="font-body text-body-md text-light-error">Could not reach the server: ${esc(err.message)}</p>`;
+        return;
+      }
+      const check = (ok, text, key) => `<li data-pw="${key}" class="flex items-center gap-1.5 ${ok ? 'text-success' : 'text-light-on-surface-variant'}">${icon(ok ? 'check_circle' : 'radio_button_unchecked', 'text-[16px]')}${text}</li>`;
+      host.innerHTML = `<form class="flex flex-col gap-5" novalidate autocomplete="off">
+        <div data-form-error class="hidden items-start gap-2 p-3 rounded-DEFAULT bg-light-error-container text-light-on-error-container font-body text-body-sm" role="alert"></div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          ${field('Full name', input('name', { placeholder: 'e.g., Ayesha Tariq', attrs: 'autocomplete="name" maxlength="120"' }), { required: true })}
+          ${field('Work email', input('email', { type: 'email', placeholder: 'name@sapphiretechnologies.us', attrs: 'autocomplete="email" maxlength="191"' }), { required: true, hint: 'You will sign in with this email.' })}
+          ${field('Phone', input('phone', { type: 'tel', placeholder: '+92 300 0000000', mono: true, attrs: 'autocomplete="tel" maxlength="20" inputmode="tel"' }), { required: true })}
+          ${field('Department', select('department_id', [['', 'Select department…'], ...departments.map((d) => [d.id, d.name])]), { required: true })}
+          ${field('Designation', input('designation', { placeholder: 'e.g., Software Engineer', attrs: 'maxlength="120"' }))}
+          ${field('National ID (CNIC)', input('cnic', { placeholder: '35202-0000000-0', mono: true, attrs: 'inputmode="numeric" maxlength="15"' }))}
+          ${field('Date of birth', input('date_of_birth', { type: 'date', attrs: `max="${isoDaysAgo(16)}" min="${isoDaysAgo(80)}"` }))}
+          ${field('Gender', select('gender', [['', 'Select…'], ['male', 'Male'], ['female', 'Female'], ['other', 'Other']]))}
+          ${field('City & address', input('address', { placeholder: 'Lahore, Pakistan', attrs: 'autocomplete="street-address" maxlength="191"' }), { span: 'sm:col-span-2' })}
+          <div class="flex flex-col gap-1.5">
+            ${field('Password', input('password', { type: 'password', attrs: 'autocomplete="new-password" maxlength="72"' }), { required: true })}
+            <ul data-pw-list class="flex flex-wrap gap-x-4 gap-y-1 font-body text-body-sm">${check(false, '8+ characters', 'len')}${check(false, 'A letter', 'letter')}${check(false, 'A number', 'digit')}</ul>
+          </div>
+          ${field('Confirm password', input('password_confirmation', { type: 'password', attrs: 'autocomplete="new-password" maxlength="72"' }), { required: true })}
+        </div>
+        <div class="flex flex-col-reverse sm:flex-row sm:justify-end gap-3 pt-4 border-t border-light-outline-variant">
+          <button type="button" data-close class="${C.btnSecondarySm} justify-center">Cancel</button>
+          <button type="submit" class="${C.btnPrimarySm} justify-center">${icon('how_to_reg', 'text-[18px]')}Send for approval</button>
+        </div>
+      </form>`;
+      const f = host.querySelector('form');
+      const banner = f.querySelector('[data-form-error]');
+      const touched = new Set();
+      const val = (name) => String(f.elements[name].value ?? '').trim();
+      const validate = (name) => {
+        const msg = REG_RULES[name]?.(name.startsWith('password') ? f.elements[name].value : val(name), f) || '';
+        setFieldError(f, name, msg);
+        return !msg;
+      };
+      const pwChecklist = () => {
+        const v = f.elements.password.value;
+        const list = f.querySelector('[data-pw-list]');
+        list.innerHTML = check(v.length >= 8, '8+ characters', 'len') + check(/\p{L}/u.test(v), 'A letter', 'letter') + check(/\d/.test(v), 'A number', 'digit');
+      };
+
+      // CNIC: digits only, dashes added automatically (35202-1234567-1).
+      f.elements.cnic.addEventListener('input', (e) => {
+        const d = e.target.value.replace(/\D/g, '').slice(0, 13);
+        e.target.value = [d.slice(0, 5), d.slice(5, 12), d.slice(12)].filter(Boolean).join('-');
+      });
+      // Phone: drop characters that can never be valid.
+      f.elements.phone.addEventListener('input', (e) => { e.target.value = e.target.value.replace(/[^0-9+ ()-]/g, ''); });
+
+      f.addEventListener('focusout', (e) => {
+        const name = e.target.name;
+        if (!REG_RULES[name]) return;
+        if (!touched.has(name) && !String(e.target.value).trim() && name !== 'department_id') return; // don't nag on an untouched empty field
+        touched.add(name);
+        validate(name);
+      });
+      f.addEventListener('input', (e) => {
+        const name = e.target.name;
+        banner.classList.add('hidden');
+        if (name === 'password') {
+          pwChecklist();
+          if (touched.has('password_confirmation')) validate('password_confirmation');
+        }
+        if (touched.has(name)) validate(name);
+      });
+      f.addEventListener('change', (e) => {
+        const name = e.target.name;
+        if (e.target.tagName === 'SELECT' || e.target.type === 'date') { touched.add(name); validate(name); }
+      });
+      f.elements.name.focus();
+
+      f.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        banner.classList.add('hidden');
+        let firstBad = null;
+        for (const name of Object.keys(REG_RULES)) {
+          touched.add(name);
+          if (!validate(name) && !firstBad) firstBad = f.elements[name];
+        }
+        if (firstBad) { firstBad.focus(); firstBad.scrollIntoView({ block: 'center', behavior: 'smooth' }); return; }
+        const d = formData(f);
+        d.password = f.elements.password.value;
+        d.password_confirmation = f.elements.password_confirmation.value;
+        await withBusy(f.querySelector('[type=submit]'), async () => {
+          try {
+            const r = await publicPost('/auth/register', d);
+            const email = String(d.email).trim();
+            host.innerHTML = `<div class="flex flex-col items-center text-center gap-3 py-4">
+              <span class="w-14 h-14 rounded-full bg-success-container text-on-success-container flex items-center justify-center">${icon('mark_email_read', 'text-[28px]')}</span>
+              <h3 class="font-headline text-headline-sm text-light-on-surface">Registration sent</h3>
+              <p class="font-body text-body-md text-light-on-surface-variant max-w-md">${esc(r.message)}</p>
+              <button type="button" data-done class="${C.btnPrimarySm} mt-2">${icon('login', 'text-[18px]')}Back to sign in</button>
+            </div>`;
+            host.querySelector('[data-done]').addEventListener('click', () => { close(); onDone(email); });
+          } catch (err) {
+            const fieldErrors = Object.entries(err.errors || {}).filter(([k]) => k !== 'detail' && f.elements[k]);
+            fieldErrors.forEach(([k, msgs]) => setFieldError(f, k, [].concat(msgs)[0]));
+            if (fieldErrors.length) {
+              f.elements[fieldErrors[0][0]].focus();
+            } else {
+              const msg = err.status >= 500 && !/database/i.test(err.message)
+                ? 'The server could not save your registration right now. Please try again in a few minutes, or contact HR.'
+                : (err.message || 'Something went wrong.');
+              banner.innerHTML = `${icon('error', 'text-[18px] shrink-0')}<span>${esc(msg)}</span>`;
+              banner.classList.remove('hidden'); banner.classList.add('flex');
+              banner.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+            }
+          }
         });
       });
     },

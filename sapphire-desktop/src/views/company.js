@@ -129,7 +129,7 @@ export async function renderCompany() {
   on(root, 'click', '[data-edit-event]', (e, b) => navigate(`#/events/${b.dataset.editEvent}/edit`));
   on(root, 'click', '[data-delete-event]', async (e, b) => {
     const ev = byId[b.dataset.deleteEvent];
-    if (!(await confirmDialog({ title: 'Delete event?', message: `“${ev.title}” will be removed from everyone's calendar.`, confirmText: 'Delete', danger: true }))) return;
+    if (!(await confirmDialog({ title: 'Delete event?', message: `“${ev.title}” will be removed from everyone's calendar.${ev.notify && ev.event_date >= new Date().toISOString().slice(0, 10) ? ' Everyone who was invited will be told it is cancelled' + (ev.send_email ? ' (in the app and by email).' : ' (in the app).') : ''}`, confirmText: 'Delete', danger: true }))) return;
     try { const r = await del(`/events/${ev.id}`); toast(r.message); renderCompany(); } catch (err) { toast(err.message, 'error'); }
   });
 }

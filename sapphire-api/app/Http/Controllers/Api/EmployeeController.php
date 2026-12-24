@@ -52,9 +52,7 @@ class EmployeeController extends Controller
 
     private function generateCode(): string
     {
-        $max = (int) User::query()->selectRaw('MAX(CAST(employee_code AS UNSIGNED)) as m')->value('m');
-
-        return str_pad((string) ($max + 1), 3, '0', STR_PAD_LEFT);
+        return User::nextEmployeeCode();
     }
 
     public function show(Request $request, User $employee)
@@ -67,7 +65,18 @@ class EmployeeController extends Controller
 
     public function me(Request $request)
     {
-        return response()->json($this->fullProfile($request->user()));
+        return response()->json($this->fullProfile($request->user()) + ['email_prefs' => $request->user()->emailPrefs()]);
+    }
+
+    /** My Profile → Email notifications. Security, salary and approval emails are always sent. */
+    public function updateEmailPrefs(Request $request)
+    {
+        $rules = collect(Notifier::OPTIONAL_EMAILS)->mapWithKeys(fn ($c) => [$c => ['required', 'boolean']])->all();
+        $data = $request->validate($rules);
+        $user = $request->user();
+        $user->update(['email_prefs' => array_map(fn ($v) => (bool) $v, $data)]);
+
+        return response()->json(['email_prefs' => $user->emailPrefs(), 'message' => 'Email settings saved.']);
     }
 
     private function fullProfile(User $u): array
@@ -75,6 +84,8 @@ class EmployeeController extends Controller
         return [
             'employee' => $u->toProfile(true),
             'leave_balances' => LeaveService::balances($u),
+            'leave_adjustments' => $u->isSuperAdmin() ? [] : LeaveAdjustmentController::history($u),
+            'email_prefs' => request()->user()?->id === $u->id ? $u->emailPrefs() : null,
             'recent_attendance' => Attendance::with('geofence')->where('user_id', $u->id)->orderByDesc('work_date')->limit(10)->get()->map->toApi(),
             'documents' => $u->documents()->latest()->get()->map->toApi(),
             'assets' => $u->assets()->orderBy('name')->get()->map->toApi(),
@@ -134,10 +145,7 @@ class EmployeeController extends Controller
         $data = $request->validate($this->rules());
         $this->guardSuperAdmin($request, null, $data['role']);
         $data['employee_code'] = $data['employee_code'] ?? $this->generateCode();
-        $data['login_id'] = $data['login_id'] ?? (string) random_int(10000, 99999);
-        while (User::where('login_id', $data['login_id'])->exists()) {
-            $data['login_id'] = (string) random_int(10000, 99999);
-        }
+        $data['login_id'] = $data['login_id'] ?? User::newLoginId();
         $data['hire_date'] = $data['hire_date'] ?? now()->toDateString();
         $data['iban'] = isset($data['iban']) ? strtoupper(str_replace(' ', '', $data['iban'])) : null;
 
@@ -149,6 +157,20 @@ class EmployeeController extends Controller
 
         $user = User::create($data);
         Notifier::user($user->id, 'Welcome to Sapphire Technologies', 'Your employee profile has been created.', 'profile');
+        $user->load('department');
+        Notifier::email($user, [
+            'subject' => 'Welcome to Sapphire Technologies — your Sapphire EMS account', 'heading' => 'Welcome to Sapphire Technologies', 'kicker' => 'Your account', 'tone' => 'success',
+            'intro' => 'Your employee profile has been created in Sapphire EMS, where you check in, request leave and see company events.',
+            'rows' => array_values(array_filter([
+                ['Sign in with', $user->email], ['or Login ID', $user->login_id], ['Employee code', $user->employee_code],
+                $user->department ? ['Department', $user->department->name] : null,
+                $user->designation ? ['Designation', $user->designation] : null,
+                $user->joining_date ? ['Joining date', $user->joining_date->format('d M Y')] : null,
+            ])),
+            'note' => 'For your security your password is not in this email. HR will give you a temporary password, or click "Forgot password?" on the sign-in screen to choose your own.',
+            'note_label' => 'Your password',
+            'outro' => 'Web app: '.rtrim(config('app.url'), '/').'/app/ — or use the Sapphire EMS desktop app.',
+        ]);
 
         return response()->json([
             'employee' => $user->toProfile(true),
@@ -172,7 +194,15 @@ class EmployeeController extends Controller
             unset($data['role'], $data['status']);
         }
 
+        $oldRole = $employee->role;
+        $oldStatus = $employee->status;
         $employee->update($data);
+        if ($employee->role !== $oldRole) {
+            Notifier::send($employee, 'Your access level changed', "You are now {$employee->roleLabel()} in Sapphire EMS. Sign out and back in to see your new menu.", 'profile');
+        }
+        if ($employee->status !== $oldStatus) {
+            $this->tellAccountStatus($employee, $request->user());
+        }
         if ($employee->status !== 'active') {
             $employee->tokens()->delete();
         }
@@ -186,8 +216,29 @@ class EmployeeController extends Controller
         $this->guardSuperAdmin($request, $employee);
         $employee->update(['status' => 'inactive']);
         $employee->tokens()->delete();
+        $this->tellAccountStatus($employee, $request->user());
 
         return response()->json(['message' => 'Employee deactivated.']);
+    }
+
+    /** Email (and, on reactivation, in-app) when an account is switched on or off. */
+    private function tellAccountStatus(User $employee, User $by): void
+    {
+        if ($employee->status === 'inactive') {
+            Notifier::email($employee, [
+                'subject' => 'Your Sapphire EMS account has been deactivated', 'heading' => 'Your account has been deactivated', 'kicker' => 'Your account', 'tone' => 'error',
+                'intro' => "{$by->name} has deactivated your Sapphire EMS account, so you can no longer sign in. Your records are kept.",
+                'rows' => [['When', now()->format('D, d M Y · h:i A')]],
+                'outro' => 'If you think this is a mistake, please contact the HR department.',
+            ]);
+
+            return;
+        }
+        Notifier::send($employee, 'Your account is active again', 'Welcome back! You can sign in to Sapphire EMS again.', 'profile', [
+            'subject' => 'Your Sapphire EMS account is active again', 'heading' => 'Your account is active again', 'kicker' => 'Your account', 'tone' => 'success',
+            'intro' => "{$by->name} has reactivated your Sapphire EMS account. You can sign in again with your email or Login ID ({$employee->login_id}).",
+            'outro' => 'Forgot your password? Use "Forgot password?" on the sign-in screen.',
+        ]);
     }
 
     public function resetPassword(Request $request, User $employee)
@@ -196,6 +247,13 @@ class EmployeeController extends Controller
         $temporary = Str::password(12, symbols: false);
         $employee->update(['password' => $temporary]);
         $employee->tokens()->delete();
+        Notifier::send($employee, 'Your password was reset', "{$request->user()->name} reset your password. Use the temporary password from HR, then change it under your name → Change password.", 'profile', [
+            'subject' => 'Your Sapphire EMS password was reset', 'heading' => 'Your password was reset', 'kicker' => 'Account security', 'tone' => 'warning',
+            'intro' => "{$request->user()->name} reset your Sapphire EMS password and signed you out on every device.",
+            'rows' => [['When', now()->format('D, d M Y · h:i A')], ['Reset by', $request->user()->name]],
+            'note' => 'Ask HR for your temporary password (it is never sent by email), sign in, then choose a new one under your name → Change password. If you did not ask for this, contact HR straight away.',
+            'note_label' => 'What to do',
+        ]);
 
         return response()->json(['temporary_password' => $temporary, 'message' => 'Password reset. Share the temporary password securely.']);
     }

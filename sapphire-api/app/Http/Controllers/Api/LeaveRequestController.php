@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\LeaveRequest;
 use App\Services\Base64Upload;
 use App\Services\LeaveService;
+use App\Services\LeaveMail;
 use App\Services\Notifier;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -103,13 +104,11 @@ class LeaveRequestController extends Controller
         ]);
 
         $label = "{$user->name} requested {$eval['days']} day(s) of {$eval['leave_type']['name']}";
-        if ($approverId) {
-            Notifier::user($approverId, 'Leave request needs your approval', $label, 'team');
-        } elseif ($approverRole === 'hr') {
-            Notifier::hr('New leave request', $label, 'leave', $user->id);
-        } else {
-            Notifier::roles(['superadmin'], 'New leave request', $label, 'leave', $user->id);
+        // In-app notification (shown as a Windows / browser pop-up by the apps) + email, to everyone who can approve it.
+        foreach (LeaveMail::approversFor($leave) as $approver) {
+            Notifier::user($approver->id, 'Leave request needs your approval', $label, $approver->isTeamLead() ? 'team' : 'leave');
         }
+        LeaveMail::newRequest($leave);
 
         return response()->json(['request' => $leave->toApi($user), 'message' => 'Leave request sent to '.$leave->approverLabel().' for approval.'], 201);
     }
@@ -119,6 +118,10 @@ class LeaveRequestController extends Controller
         abort_unless((int) $leaveRequest->user_id === (int) $request->user()->id, 403);
         abort_unless($leaveRequest->status === 'pending', 422, 'Only pending requests can be cancelled.');
         $leaveRequest->update(['status' => 'cancelled']);
+        $who = $request->user();
+        Notifier::send(LeaveMail::approversFor($leaveRequest), 'Leave request withdrawn',
+            "{$who->name} withdrew their {$leaveRequest->leaveType->name} request (".$leaveRequest->start_date->format('d M').($leaveRequest->end_date->isSameDay($leaveRequest->start_date) ? '' : ' – '.$leaveRequest->end_date->format('d M')).'). No action needed.',
+            'leave');
 
         return response()->json(['request' => $leaveRequest->toApi($request->user()), 'message' => 'Leave request cancelled.']);
     }
@@ -188,9 +191,11 @@ class LeaveRequestController extends Controller
         Notifier::user(
             $leaveRequest->user_id,
             'Leave request '.$status,
-            $leaveRequest->leaveType->name.' · '.$leaveRequest->start_date->format('d M').' – '.$leaveRequest->end_date->format('d M Y').($note ? " · {$note}" : ''),
+            $leaveRequest->leaveType->name.' · '.$leaveRequest->start_date->format('d M').' – '.$leaveRequest->end_date->format('d M Y')
+                .' · by '.$request->user()->name.($note ? ($status === 'approved' ? ' · Note: ' : ' · Reason: ').$note : ''),
             'leave'
         );
+        LeaveMail::decision($leaveRequest->fresh(['user', 'leaveType', 'decider']));
 
         return response()->json(['request' => $leaveRequest->fresh()->toApi($request->user()), 'message' => 'Leave request '.$status.'.']);
     }

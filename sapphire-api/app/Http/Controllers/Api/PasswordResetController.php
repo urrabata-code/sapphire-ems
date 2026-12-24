@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Services\Notifier;
 use App\Mail\PasswordResetCode;
 use App\Models\User;
 use Illuminate\Http\Request;
@@ -31,6 +32,13 @@ class PasswordResetController extends Controller
         if ($user) {
             $code = (string) random_int(100000, 999999);
             DB::table('password_reset_codes')->where('email', $email)->delete();
+        Notifier::email($user, [
+            'subject' => 'Your Sapphire EMS password was changed', 'heading' => 'Your password was changed', 'kicker' => 'Account security',
+            'intro' => 'The password for your Sapphire EMS account was just changed with an emailed reset code.',
+            'rows' => [['When', now()->format('D, d M Y · h:i A')], ['From', request()->ip()]],
+            'note' => 'If this was you, there is nothing to do. If it was not, use "Forgot password?" on the sign-in screen right away and tell HR.',
+            'note_label' => 'Was this you?',
+        ]);
             DB::table('password_reset_codes')->insert([
                 'email' => $email,
                 'code_hash' => Hash::make($code),

@@ -58,6 +58,12 @@ class LateDeductionService
         $streak = self::currentStreak($user);
         $points = (int) $streak->sum(fn ($r) => self::pointsFor($r));
         if ($points < self::STREAK) {
+            if ($points >= self::STREAK - 2) {
+                $left = self::STREAK - $points;
+                Notifier::send($user, "Late warning: {$points} of ".self::STREAK.' points',
+                    "You have {$points} late points in a row. {$left} more ".($left === 1 ? 'point' : 'points').' will deduct 1 day of salary. An on-time check-in resets the count.', 'attendance');
+            }
+
             return null;
         }
 
@@ -75,7 +81,13 @@ class LateDeductionService
         ]);
         Attendance::whereIn('id', $streak->pluck('id'))->update(['salary_deduction_id' => $deduction->id]);
 
-        Notifier::user($user->id, 'Salary deduction: 1 day', $deduction->reason, 'attendance');
+        Notifier::send($user, 'Salary deduction: 1 day', $deduction->reason, 'attendance', [
+            'subject' => 'Salary deduction: 1 day for late check-ins', 'heading' => '1 day of salary deducted', 'kicker' => 'Attendance', 'tone' => 'error',
+            'intro' => 'You reached '.self::STREAK.' late points in a row, so 1 day of salary has been deducted under company policy.',
+            'rows' => [['Late days', $first->format('d M').' – '.$last->format('d M Y')], ['Days deducted', '1'], ['Amount', 'PKR '.number_format($daily)], ['Salary month', $last->format('F Y')]],
+            'note' => 'Late check-in = 1 point; late check-in and early check-out = 2 points. An on-time check-in resets the count. Talk to HR if something looks wrong.',
+            'note_label' => 'How points work',
+        ]);
         Notifier::hr('Late deduction applied', "{$user->name} ({$user->employee_code}) — ".$deduction->reason, 'attendance');
 
         return $deduction;

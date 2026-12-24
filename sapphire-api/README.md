@@ -25,16 +25,59 @@ Sign-in screen → **Forgot password?** → a 6-digit code is emailed (valid 15 
 Locally (`MAIL_MAILER=log`, `MAIL_LOG_CHANNEL=mail`) the email is written to `storage/logs/mail.log` instead of being sent.
 On the live server set real SMTP details in `.env` (see `.env.example`).
 
+## Notifications & emails
+
+Every in-app notification also appears as a **Windows notification** (desktop app) or a **browser pop-up** (web app, after "Turn on"), within ~30 s.
+
+| What happens | Who is told | Email |
+|---|---|---|
+| New leave request | Its approver(s): Team Lead (sick) or HR Managers + Super Admin | ✅ always |
+| Leave approved / declined (with note) | Employee | ✅ always |
+| Leave request withdrawn | Approver(s) | – |
+| Event published / changed / cancelled | The event's audience | ✅ if "Also send by email" is ticked (optional*) |
+| Leave balance changed by HR | Employee | ✅ optional* |
+| Leave policy added / changed | All staff | – |
+| Working hours changed | All staff | – |
+| Late warning at 3 and 4 of 5 points | Employee | – |
+| Salary deduction (late points, WFH/Half Day) | Employee (+ HR in-app) | ✅ always |
+| Document uploaded by employee | HR | – |
+| Document verified / rejected | Employee | ✅ when rejected (optional*) |
+| Company asset assigned / returned / repair | Employee | – |
+| New employee created by HR | Employee | ✅ welcome email with Login ID (no password) |
+| Self-registration received | HR Managers + Super Admin | ✅ always |
+| Registration approved / rejected | Applicant | ✅ always |
+| Access level (role) changed | Employee | – |
+| Password reset by HR / changed by the user | Employee | ✅ always (security) |
+| Account deactivated / reactivated | Employee | ✅ always |
+
+\* Optional emails can be switched off by each person under **My Profile → Email notifications** (events, leave balance changes, documents).
+Emails are sent after the response, so a slow mail server never slows the app; failures are logged in `storage/logs/laravel.log` / `mail.log`. They need working SMTP settings in `.env`.
+
+## Self-registration
+
+Sign-in screen → **Register yourself**: a new joiner enters their details and chooses a password. No account exists yet; HR Managers and the Super Admin get a notification and a red count on **Registrations** in the sidebar.
+**Review** lets them set role, department, line manager, shift, work location, joining date and salary, then **Approve & create account**. The person signs in with their own email (or the Login ID they are emailed) and the password they chose. **Reject** (optional reason) emails them instead.
+Only a Super Admin can approve someone as HR Manager; nobody can self-register as Super Admin. Sign-ups are limited to 10 per 10 minutes per IP.
+
+## Per-employee leave
+
+Employee profile → **Leave** tab → **Adjust leave** (HR Manager / Super Admin):
+- **Add or remove days** for one year (e.g. +2 annual for overtime, −1 correction; half days allowed).
+- **Set a personal yearly allowance** (e.g. 15 annual instead of 12) from a chosen year onward; leave it empty to go back to the company policy.
+
+A reason is required. Every change is listed under "Leave changes by HR" on the profile, the employee is notified and sees it on My Leave. Carry-over, Work From Home / Half Day conversion and leave approvals all use the adjusted numbers. An allowance can't be set below days already used or booked. HR Managers can't change their own leave (the Super Admin does).
+
 ## Updating an existing install
 
 After pulling new code, double-click **`update-database.bat`** (runs `php artisan migrate`). Existing data is kept.
+On the live server (no SSH), run the files in `database/upgrades/` you haven't run yet in phpMyAdmin → SQL tab, oldest first (`upgrade-2026-12-14.sql`, then `upgrade-2026-12-18.sql`, then `upgrade-2026-12-18b.sql`).
 
 ## Roles
 
 | Role | Access |
 |---|---|
-| Super Admin | Everything, incl. geofence zones, departments, shifts and Super Admin accounts. Approves HR Managers' leave. |
-| HR Manager | Directory, registration, payroll, events, attendance log/export, leave policies. Approves annual leave and Team Leads' leave. |
+| Super Admin | Everything, incl. approving self-registrations, geofence zones, departments, shifts and Super Admin accounts. Approves HR Managers' leave. |
+| HR Manager | Directory, registration (incl. approving self-registrations), payroll, events, attendance log/export, leave policies. Approves annual leave and Team Leads' leave. |
 | Team Lead | Self-service + "Team & Approvals": team attendance and the team's **sick leave** approvals. |
 | Employee | Own profile, geo-fenced check-in/out, leave requests, events. |
 

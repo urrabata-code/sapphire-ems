@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Services\Notifier;
 use App\Models\CompanyProfile;
 use App\Models\Geofence;
 use App\Models\Shift;
@@ -48,6 +49,12 @@ class WorkTimeController extends Controller
         // Grace period applies to every zone.
         Geofence::query()->update(['grace_minutes' => $data['grace_minutes']]);
         CompanyProfile::current()->update(['standard_shift' => $data['start_time'].' – '.$data['end_time']]);
+
+        $fmt = fn (string $t) => \Carbon\Carbon::createFromFormat('H:i', substr($t, 0, 5))->format('h:i A');
+        $graceEnd = \Carbon\Carbon::createFromFormat('H:i', substr($data['start_time'], 0, 5))->addMinutes((int) $data['grace_minutes'])->format('h:i A');
+        Notifier::send(Notifier::staff(), 'Working hours updated',
+            "New hours: {$fmt($data['start_time'])} – {$fmt($data['end_time'])}. Check in by {$graceEnd} to be on time. Applies from your next check-in.",
+            'attendance');
 
         return response()->json($this->payload() + ['message' => 'Working hours saved. They apply from the next check-in.']);
     }

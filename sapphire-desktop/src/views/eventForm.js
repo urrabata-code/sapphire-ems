@@ -62,8 +62,12 @@ export async function renderEventForm(id = null) {
             <input type="checkbox" name="require_rsvp" checked class="w-5 h-5 rounded-sm border-light-outline-variant text-light-primary-container focus:ring-light-primary-container">
           </label>
           <label class="flex items-center justify-between gap-3 py-2 border-t border-light-outline-variant">
-            <span class="font-label text-label-md">Send In-App Notification</span>
+            <span class="flex flex-col"><span class="font-label text-label-md">${id ? 'Notify invited people of changes' : 'Send In-App Notification'}</span><span class="${C.hint}">Also shows as a Windows / browser pop-up</span></span>
             <input type="checkbox" name="notify" checked class="w-5 h-5 rounded-sm border-light-outline-variant text-light-primary-container focus:ring-light-primary-container">
+          </label>
+          <label data-email-row class="flex items-center justify-between gap-3 py-2 border-t border-light-outline-variant">
+            <span class="flex flex-col"><span class="font-label text-label-md">Also send by email</span><span class="${C.hint}">For important events. People can turn event emails off.</span></span>
+            <input type="checkbox" name="send_email" class="w-5 h-5 rounded-sm border-light-outline-variant text-light-primary-container focus:ring-light-primary-container">
           </label>
           <div class="flex flex-col gap-2 pt-2">
             <button type="submit" class="${C.btnPrimary} w-full">${icon('event_available', 'text-[20px]')}<span>${id ? 'Save Event' : 'Publish Event'}</span></button>
@@ -92,6 +96,14 @@ export async function renderEventForm(id = null) {
         </div>
       </div>`;
   };
+  const syncEmail = () => {
+    const on_ = form.elements.notify.checked;
+    form.elements.send_email.disabled = !on_;
+    if (!on_) form.elements.send_email.checked = false;
+    root.querySelector('[data-email-row]').classList.toggle('opacity-50', !on_);
+  };
+  form.addEventListener('change', (e) => { if (e.target.name === 'notify') syncEmail(); });
+  syncEmail();
   form.addEventListener('input', preview);
   form.addEventListener('change', (e) => {
     if (e.target.name === 'category' && e.target.value === 'holiday') {
@@ -102,7 +114,7 @@ export async function renderEventForm(id = null) {
     }
     preview();
   });
-  form.addEventListener('reset', () => setTimeout(() => { if (existing) fillForm(form, existing); preview(); }));
+  form.addEventListener('reset', () => setTimeout(() => { if (existing) fillForm(form, existing); syncEmail(); preview(); }));
   preview();
 
   form.addEventListener('submit', async (e) => {
@@ -110,6 +122,7 @@ export async function renderEventForm(id = null) {
     const d = formData(form);
     d.require_rsvp = form.elements.require_rsvp.checked;
     d.notify = form.elements.notify.checked;
+    d.send_email = form.elements.send_email.checked;
     await withBusy(form.querySelector('[type=submit]'), async () => {
       try {
         const r = id ? await put(`/events/${id}`, d) : await post('/events', d);

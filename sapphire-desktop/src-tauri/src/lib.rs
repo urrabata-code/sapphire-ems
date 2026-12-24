@@ -6,6 +6,7 @@ use tauri::Manager;
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init())
         .setup(|app| {
             let state = api::AppState::load(app.handle())?;
             app.manage(state);
@@ -22,6 +23,7 @@ pub fn run() {
             api::public_request,
             api::download_file,
             api::save_text_file,
+            api::show_notification,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Sapphire EMS");

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Services\Notifier;
 use App\Http\Controllers\Controller;
 use App\Models\EmployeeDocument;
 use App\Models\User;
@@ -34,13 +35,32 @@ class DocumentController extends Controller
             'status' => $viewer->isAdmin() ? 'verified' : 'pending',
             'uploaded_by' => $viewer->id,
         ]);
+        if (! $viewer->isAdmin()) {
+            Notifier::send(Notifier::hrUsers(), 'New document to verify', "{$employee->name} uploaded \"{$doc->title}\". Open their profile → Documents to verify it.", 'employees');
+        } elseif ($viewer->id !== $employee->id) {
+            Notifier::send($employee, 'Document added to your profile', "HR added \"{$doc->title}\" to your documents.", 'profile');
+        }
 
         return response()->json(['document' => $doc->toApi(), 'message' => 'Document uploaded.'], 201);
     }
 
     public function update(Request $request, EmployeeDocument $document)
     {
+        $old = $document->status;
         $document->update($request->validate(['status' => ['required', Rule::in(['pending', 'verified', 'rejected'])]]));
+        $owner = $document->user;
+        if ($owner && $document->status !== $old && $owner->id !== $request->user()->id) {
+            if ($document->status === 'verified') {
+                Notifier::send($owner, 'Document verified', "HR verified your document \"{$document->title}\".", 'profile');
+            } elseif ($document->status === 'rejected') {
+                Notifier::send($owner, 'Document rejected', "HR could not accept your document \"{$document->title}\". Please upload a new copy.", 'profile', [
+                    'heading' => 'Please upload a new copy of a document', 'subject' => "Document rejected: {$document->title}", 'kicker' => 'Documents', 'tone' => 'error',
+                    'intro' => "{$request->user()->name} could not accept one of your documents.",
+                    'rows' => [['Document', $document->title], ['File', $document->original_name], ['Uploaded', $document->created_at?->format('d M Y')]],
+                    'outro' => 'Open Sapphire EMS → My Profile → Documents and upload a clear, complete copy. Ask HR if you are not sure what is needed.',
+                ], 'documents');
+            }
+        }
 
         return response()->json(['document' => $document->toApi(), 'message' => 'Document status updated.']);
     }

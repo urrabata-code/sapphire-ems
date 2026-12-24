@@ -1,5 +1,6 @@
 // Persistent app shell: collapsible sidebar, header (role badge, help, notifications). Navigation follows the user's role.
 import logoUrl from './assets/logo-wide.png';
+import { popNewNotifications, NOTIFICATION_LINKS } from './osNotify.js';
 import markUrl from './assets/mark.png';
 import { get, post, put, logout } from './api.js';
 import { state, adminMode, isSuperAdmin, isTeamLead, roleLabel, role } from './state.js';
@@ -8,6 +9,7 @@ import { C, esc, icon, avatar, on, toast, openModal, field, input, formData, sho
 const ADMIN_NAV = [
   { href: '#/company', icon: 'apartment', label: 'Company & Events', match: ['company', 'events'] },
   { href: '#/employees', icon: 'badge', label: 'Employees & Profiles', match: ['employees'] },
+  { href: '#/registrations', icon: 'how_to_reg', label: 'Registrations', match: ['registrations'], badge: 'registrations' },
   { href: '#/attendance', icon: 'my_location', label: 'Geo-Fence Attendance', match: ['attendance'] },
   { href: '#/leave', icon: 'event_available', label: 'Leave & Policies', match: ['leave'] },
 ];
@@ -149,13 +151,15 @@ export function renderChrome() {
   applyCollapsed();
   highlightNav();
   setUnread(state.unread);
+  setPendingRegistrations(state.pendingRegistrations);
 }
 
 function navHtml() {
   const items = adminMode() ? ADMIN_NAV : EMPLOYEE_NAV;
   const link = (it) => `
     <a href="${it.href}" data-match="${it.match.join(',')}" title="${esc(it.label)}" class="sidebar-nav-link flex items-center gap-3 px-3 py-2.5 rounded-DEFAULT text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-on-surface font-label text-label-md transition-colors duration-state-change">
-      ${icon(it.icon, 'text-[20px] shrink-0')}<span class="sidebar-label">${esc(it.label)}</span>
+      ${icon(it.icon, 'text-[20px] shrink-0')}<span class="sidebar-label flex-1">${esc(it.label)}</span>
+      ${it.badge ? `<span data-nav-badge="${it.badge}" class="hidden min-w-[20px] px-1.5 py-0.5 rounded-full bg-light-error text-light-on-error font-label text-label-sm text-center tabular-nums"></span>` : ''}
     </a>`;
   let html = items.map(link).join('');
   if (isTeamLead()) {
@@ -190,7 +194,7 @@ const isDesktopWidth = () => window.matchMedia('(min-width: 1024px)').matches;
 
 /** Small screens: the sidebar slides in over the page. */
 export function setDrawer(open) {
-  if (!els.sidebar) return;
+  if (!els.sidebar?.isConnected) return;
   const show = open && !isDesktopWidth();
   els.sidebar.classList.toggle('-translate-x-full', !show);
   els.sidebar.classList.toggle('translate-x-0', show);
@@ -209,7 +213,8 @@ function toggleSidebar() {
   applyCollapsed();
 }
 function applyCollapsed() {
-  if (!els.sidebar) return;
+  // After sign-out the old sidebar is gone; window-size changes must not touch it.
+  if (!els.sidebar?.isConnected) return;
   // Collapsing to icons is a desktop feature; the mobile drawer is always full width.
   const c = collapsed && isDesktopWidth();
   els.sidebar.classList.toggle('lg:w-20', c);
@@ -242,7 +247,21 @@ export function setUnread(n) {
 }
 
 export async function refreshUnread() {
-  try { const me = await get('/auth/me'); setUnread(me.unread_notifications); } catch { /* ignore */ }
+  try {
+    const me = await get('/auth/me');
+    setUnread(me.unread_notifications);
+    setPendingRegistrations(me.pending_registrations);
+    popNewNotifications(me.latest_notification_id);
+  } catch { /* ignore */ }
+}
+
+/** Red count next to "Registrations" in the sidebar (HR / Super Admin). */
+export function setPendingRegistrations(n) {
+  state.pendingRegistrations = n || 0;
+  const b = els.nav?.querySelector('[data-nav-badge="registrations"]');
+  if (!b) return;
+  b.textContent = state.pendingRegistrations > 99 ? '99+' : String(state.pendingRegistrations);
+  b.classList.toggle('hidden', !state.pendingRegistrations);
 }
 
 async function toggleNotifications() {
@@ -253,7 +272,7 @@ async function toggleNotifications() {
   panel.innerHTML = `<div class="p-4 text-light-on-surface-variant font-body text-body-sm">Loading…</div>`;
   try {
     const { notifications } = await get('/notifications');
-    const links = { events: '#/company', leave: '#/leave', profile: '#/profile', team: '#/team', attendance: '#/attendance' };
+    const links = NOTIFICATION_LINKS;
     panel.innerHTML = `
       <div class="flex items-center justify-between px-4 py-3 border-b border-light-outline-variant">
         <span class="font-title text-title-sm">Notifications</span>

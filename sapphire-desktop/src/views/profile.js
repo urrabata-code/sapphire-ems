@@ -156,7 +156,8 @@ async function renderProfile({ id = null, self = false }) {
           <div id="tab-panel" class="${C.card} p-5 flex flex-col gap-3"></div>
         </div>
       </section>
-    </div>`;
+    </div>
+    ${data.email_prefs ? emailPrefsCard(data.email_prefs) : ''}`;
 
   const panel = root.querySelector('#tab-panel');
   const renderTab = () => {
@@ -198,6 +199,16 @@ async function renderProfile({ id = null, self = false }) {
     } catch (err) { toast(err.message, 'error'); }
   });
 
+  // my email settings
+  root.querySelector('#email-prefs')?.addEventListener('change', async (e) => {
+    const box = e.currentTarget;
+    const body = Object.fromEntries([...box.querySelectorAll('input[type=checkbox]')].map((i) => [i.name, i.checked]));
+    try { const r = await put('/me/email-preferences', body); toast(r.message); } catch (err) { e.target.checked = !e.target.checked; toast(err.message, 'error'); }
+  });
+
+  // leave adjustments
+  on(root, 'click', '[data-action="adjust-leave"]', () => adjustLeaveModal(u, data.leave_balances, reload));
+
   // documents
   on(root, 'click', '[data-action="upload-doc"]', () => uploadDocModal(u, reload));
   on(root, 'click', '[data-download]', async (e, b) => {
@@ -228,19 +239,46 @@ function tabHtml(tab, data, { asAdmin, canUpload, self }) {
   }
   if (tab === 'leave') {
     const year = new Date().getFullYear();
+    const canAdjust = asAdmin && data.employee.id !== state.user.id && (isSuperAdmin() || data.employee.role !== 'hr_manager');
+    const sign = (n) => `${n > 0 ? '+' : '−'}${fmtDays(Math.abs(n))}`;
+    const note = (b) => [
+      b.custom_allowance ? `Personal allowance ${fmtDays(b.base_quota)}/yr (policy ${fmtDays(b.policy_quota)})` : null,
+      b.adjusted ? `${sign(b.adjusted)} adjusted for ${year}` : null,
+      b.carried_over ? `+${fmtDays(b.carried_over)} carried over` : null,
+    ].filter(Boolean);
+    const describe = (a) => {
+      if (a.kind === 'adjust') return `${sign(a.days)} ${esc(a.leave_type)} day${Math.abs(a.days) === 1 ? '' : 's'} for ${a.year}`;
+      return a.days === null ? `${esc(a.leave_type)} back to company policy from ${a.year}` : `${esc(a.leave_type)} allowance set to ${fmtDays(a.days)} days/yr from ${a.year}`;
+    };
+    const history = data.leave_adjustments || [];
     return `
-      <div class="flex items-center justify-between">
+      <div class="flex flex-wrap items-center justify-between gap-2">
         <h3 class="font-title text-title-sm">${self ? 'My Leave Balances' : 'Leave Balances'} (${year} Policy)</h3>
-        <a href="${asAdmin ? '#/leave' : '#/leave/request'}" class="font-label text-label-md text-light-primary-container hover:underline">${asAdmin ? 'Manage Leave' : 'Request Leave'}</a>
+        <div class="flex items-center gap-3">
+          ${canAdjust ? `<button type="button" data-action="adjust-leave" class="${C.btnSecondarySm}">${icon('tune', 'text-[18px]')}Adjust leave</button>` : ''}
+          <a href="${asAdmin ? '#/leave' : '#/leave/request'}" class="font-label text-label-md text-light-primary-container hover:underline">${asAdmin ? 'Manage Leave' : 'Request Leave'}</a>
+        </div>
       </div>
       <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
         ${data.leave_balances.map((b) => `
-          <div class="p-3 rounded-DEFAULT bg-light-surface-container-low border border-light-outline-variant">
+          <div class="p-3 rounded-DEFAULT bg-light-surface-container-low border ${note(b).length && !b.is_unit ? 'border-light-primary-container/40' : 'border-light-outline-variant'}">
             <span class="block font-label text-label-sm text-light-on-surface-variant truncate">${esc(b.name.replace(/ (Paid )?Leave$/, ''))}</span>
-            <span class="font-headline text-headline-sm text-light-on-surface tabular-nums">${fmtDays(b.remaining)} / ${fmtDays(b.quota)}</span>
+            ${b.is_unit
+              ? `<span class="font-headline text-headline-sm text-light-on-surface tabular-nums">${fmtDays(b.units_used)}</span><span class="block font-body text-body-sm text-light-on-surface-variant">used this year</span>`
+              : `<span class="font-headline text-headline-sm text-light-on-surface tabular-nums">${fmtDays(b.remaining)} / ${fmtDays(b.quota)}</span>
+                 ${note(b).map((n) => `<span class="block font-body text-body-sm text-light-primary-container">${esc(n)}</span>`).join('')}`}
             ${b.pending ? `<span class="block font-mono text-mono-sm text-on-warning-container">${fmtDays(b.pending)} pending</span>` : ''}
           </div>`).join('')}
-      </div>`;
+      </div>
+      ${history.length ? `
+        <h4 class="font-title text-title-sm pt-2">Leave changes by HR</h4>
+        <ul class="flex flex-col divide-y divide-light-outline-variant">
+          ${history.map((a) => `<li class="py-2.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
+            <div class="min-w-0"><p class="font-body text-body-md text-light-on-surface">${describe(a)}</p>
+              <p class="font-body text-body-sm text-light-on-surface-variant break-words">${esc(a.reason)}</p></div>
+            <span class="font-mono text-mono-sm text-light-on-surface-variant whitespace-nowrap">${esc(a.created_by || '—')} · ${fmtDate(a.created_at)}</span>
+          </li>`).join('')}
+        </ul>` : ''}`;
   }
   if (tab === 'attendance') {
     const rows = data.recent_attendance;
@@ -301,6 +339,94 @@ export function showTempPassword(u, pw) {
     onMount: ({ el }) => el.querySelector('[data-copy]').addEventListener('click', async () => {
       try { await navigator.clipboard.writeText(pw); toast('Copied to clipboard.'); } catch { toast('Copy failed — select the text instead.', 'error'); }
     }),
+  });
+}
+
+/** My Profile: which optional emails I get. Security, salary and approval emails are always sent. */
+function emailPrefsCard(prefs) {
+  const row = (name, title, hint) => `
+    <label class="flex items-center justify-between gap-4 py-3 border-t border-light-outline-variant first:border-t-0 cursor-pointer">
+      <span class="flex flex-col"><span class="font-label text-label-md text-light-on-surface">${title}</span><span class="${C.hint}">${hint}</span></span>
+      <input type="checkbox" name="${name}" ${prefs[name] ? 'checked' : ''} class="w-5 h-5 shrink-0 rounded-sm border-light-outline-variant text-light-primary-container focus:ring-light-primary-container">
+    </label>`;
+  return `<section id="email-prefs" class="${C.card} p-5 flex flex-col gap-2">
+    <header class="flex items-center gap-2">${icon('mail', 'text-[20px] text-light-primary-container')}<h2 class="font-title text-title-md">Email notifications</h2></header>
+    <p class="${C.hint}">You always get these in the app (and as pop-ups). Choose which you also want by email.</p>
+    <div class="flex flex-col">
+      ${row('events', 'Company events', 'New, changed and cancelled events that HR chooses to email')}
+      ${row('leave', 'Leave balance changes', 'When HR adds, removes or sets your leave days')}
+      ${row('documents', 'Documents', 'When HR asks you to upload a document again')}
+    </div>
+    <p class="font-body text-body-sm text-light-on-surface-variant flex items-start gap-1.5 pt-1">${icon('lock', 'text-[16px] mt-0.5')}Always emailed: leave approvals and decisions, salary deductions, password and account security.</p>
+  </section>`;
+}
+
+/** HR / Super Admin: give one employee more or fewer days, or a personal yearly allowance. */
+function adjustLeaveModal(u, balances, done) {
+  const types = balances.filter((b) => !b.is_unit);
+  const y = new Date().getFullYear();
+  openModal({
+    title: `Adjust leave · ${u.name}`,
+    subtitle: 'Only this employee is affected. The change and reason are recorded, and they get a notification.',
+    width: 'max-w-xl',
+    body: `<form class="flex flex-col gap-4" novalidate>
+      <fieldset class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        <legend class="${C.label} mb-1.5">What do you want to change?</legend>
+        ${[['adjust', 'Add or remove days', 'For one year only, e.g. +2 or −1'], ['allowance', 'Set a personal yearly allowance', 'Replaces the company number from that year on']].map(([v, l, h], i) => `
+          <label class="flex items-start gap-3 p-3 rounded-DEFAULT border border-light-outline-variant cursor-pointer has-[:checked]:border-light-primary-container has-[:checked]:bg-info-container/40">
+            <input type="radio" name="kind" value="${v}" ${i === 0 ? 'checked' : ''} class="mt-1 text-light-primary-container focus:ring-light-primary-container">
+            <span><span class="block font-title text-title-sm">${l}</span><span class="block ${C.hint}">${h}</span></span>
+          </label>`).join('')}
+      </fieldset>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        ${field('Leave type', select('leave_type_id', types.map((b) => [b.leave_type_id, b.name])), { required: true })}
+        ${field('Year', select('year', [y - 1, y, y + 1].map((v) => [v, String(v)]), y), { required: true })}
+        <div data-days-adjust class="sm:col-span-2">${field('Days to add or remove', input('days', { type: 'number', placeholder: 'e.g. 2 or -1', mono: true, attrs: 'step="0.5" min="-365" max="365"' }), { required: true, hint: 'Use a minus sign to remove days. Half days allowed (e.g. 1.5).' })}</div>
+        <div data-days-allowance class="hidden sm:col-span-2">${field('Personal allowance (days per year)', input('allowance', { type: 'number', placeholder: 'e.g. 15', mono: true, attrs: 'step="0.5" min="0" max="365"' }), { hint: 'Leave empty to go back to the company policy.' })}</div>
+        ${field('Reason', input('reason', { placeholder: 'e.g. Senior grade / overtime on release' }), { required: true, span: 'sm:col-span-2' })}
+      </div>
+      <p data-now class="p-3 rounded-DEFAULT bg-light-surface-container-low font-body text-body-sm text-light-on-surface-variant"></p>
+      <div class="flex flex-col-reverse sm:flex-row sm:justify-end gap-3 pt-4 border-t border-light-outline-variant">
+        <button type="button" data-close class="${C.btnSecondarySm} justify-center">Cancel</button>
+        <button type="submit" class="${C.btnPrimarySm} justify-center">${icon('save', 'text-[18px]')}Save change</button>
+      </div></form>`,
+    onMount: ({ el, close }) => {
+      const f = el.querySelector('form');
+      const sync = () => {
+        const kind = f.elements.kind.value;
+        el.querySelector('[data-days-adjust]').classList.toggle('hidden', kind !== 'adjust');
+        el.querySelector('[data-days-allowance]').classList.toggle('hidden', kind !== 'allowance');
+        const b = types.find((t) => String(t.leave_type_id) === f.elements.leave_type_id.value);
+        el.querySelector('[data-now]').innerHTML = b
+          ? `Now (${y}): <strong class="text-light-on-surface">${fmtDays(b.remaining)} of ${fmtDays(b.quota)} days left</strong> · allowance ${fmtDays(b.base_quota)}/yr${b.custom_allowance ? ' (personal)' : ' (company policy)'}${b.adjusted ? ` · ${b.adjusted > 0 ? '+' : ''}${fmtDays(b.adjusted)} adjusted` : ''}${b.carried_over ? ` · +${fmtDays(b.carried_over)} carried over` : ''}${b.used || b.pending ? ` · ${fmtDays(b.used)} used, ${fmtDays(b.pending)} pending` : ''}`
+          : '';
+      };
+      f.addEventListener('change', sync);
+      sync();
+      f.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const d = formData(f);
+        const kind = f.elements.kind.value;
+        const days = kind === 'adjust' ? d.days : d.allowance;
+        const errs = {};
+        if (kind === 'adjust' && (days === null || Number(days) === 0)) errs.days = ['Enter the days to add (e.g. 2) or remove (e.g. -1).'];
+        if (!d.reason) errs.reason = ['Enter a reason. The employee will see it.'];
+        if (Object.keys(errs).length) { showErrors(f, { errors: errs }); return; }
+        await withBusy(f.querySelector('[type=submit]'), async () => {
+          try {
+            const r = await post(`/employees/${u.id}/leave-adjustments`, {
+              leave_type_id: Number(d.leave_type_id), kind, year: Number(d.year), days: days === null ? null : Number(days), reason: d.reason,
+            });
+            close();
+            toast(r.message, 'success', 6000);
+            done();
+          } catch (err) {
+            if (kind === 'allowance' && err.errors?.days) err.errors.allowance = err.errors.days;
+            showErrors(f, err);
+          }
+        });
+      });
+    },
   });
 }
 

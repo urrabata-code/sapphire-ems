@@ -5,6 +5,7 @@ import { mountShell, renderChrome, refreshUnread } from './shell.js';
 import { route, fallback, resolve, navigate } from './router.js';
 import { toast } from './ui.js';
 import { loadLookups } from './lookups.js';
+import { offerBrowserNotifications, removeNotificationOffer } from './osNotify.js';
 import { renderLogin } from './views/login.js';
 import { renderCompany } from './views/company.js';
 import { renderEventForm } from './views/eventForm.js';
@@ -16,6 +17,7 @@ import { renderLeave } from './views/leave.js';
 import { renderLeaveRequest } from './views/leaveRequest.js';
 import { renderSettings } from './views/settings.js';
 import { renderTeam } from './views/team.js';
+import { renderRegistrations } from './views/registrations.js';
 
 const app = document.getElementById('app');
 let shellMounted = false;
@@ -32,6 +34,7 @@ route('employees/new', adminOnly(() => renderEmployeeForm()));
 route('employees/:id', adminOnly((p) => renderEmployeeProfile(p.id), '#/profile'));
 route('employees/:id/edit', adminOnly((p) => renderEmployeeForm(p.id)));
 route('profile', (p) => (adminMode() ? navigate(`#/employees/${state.user.id}`) : renderMyProfile(p)));
+route('registrations', adminOnly((p) => renderRegistrations(p)));
 route('attendance', () => renderAttendance());
 route('leave', () => renderLeave());
 route('leave/request', () => (isSuperAdmin() ? navigate('#/leave') : renderLeaveRequest()));
@@ -49,12 +52,14 @@ async function startSession(user) {
   shellMounted = true;
   refreshUnread();
   clearInterval(unreadTimer);
-  unreadTimer = setInterval(refreshUnread, 60000);
+  unreadTimer = setInterval(refreshUnread, 30000); // new notifications pop up within ~30 s
+  offerBrowserNotifications();
   if (!location.hash || location.hash === '#/' || location.hash === '#/login') location.hash = '#/company';
   else resolve();
 }
 
 function showLogin(message) {
+  removeNotificationOffer();
   state.user = null;
   state.lookups = null;
   shellMounted = false;
@@ -63,6 +68,7 @@ function showLogin(message) {
 }
 
 window.addEventListener('sapphire:logout', () => showLogin());
+window.addEventListener('focus', () => { if (state.user) refreshUnread(); });
 window.addEventListener('sapphire:user-updated', () => { if (shellMounted) renderChrome(); });
 
 onSessionExpired(() => {

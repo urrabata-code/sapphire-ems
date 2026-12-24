@@ -73,6 +73,11 @@ const web = {
   test_connection: () => webFetch('GET', '/health'),
   download_file: async ({ path, suggestedName }) => browserDownload(await (await webFetch('GET', path, null, null, { raw: true })).blob(), suggestedName),
   save_text_file: ({ content, suggestedName }) => browserDownload(new Blob([content], { type: 'text/plain;charset=utf-8' }), suggestedName),
+  show_notification: ({ title, body, link, icon }) => {
+    if (!('Notification' in window) || Notification.permission !== 'granted') return;
+    const n = new Notification(title, { body, icon, tag: `sapphire-${title}-${body}`.slice(0, 120) });
+    n.onclick = () => { window.focus(); if (link) location.hash = link; n.close(); };
+  },
 };
 
 async function call(cmd, args = {}) {
@@ -94,8 +99,9 @@ export const post = (path, body = {}) => api('POST', path, body);
 export const put = (path, body = {}) => api('PUT', path, body);
 export const patch = (path, body = {}) => api('PATCH', path, body);
 export const del = (path) => api('DELETE', path);
-/** Endpoints that work without signing in (forgot / reset password). */
+/** Endpoints that work without signing in (forgot / reset password, self-registration). */
 export const publicPost = (path, body = {}) => call('public_request', { method: 'POST', path, body });
+export const publicGet = (path) => call('public_request', { method: 'GET', path, body: null });
 
 export const login = (login, password) => call('login', { login, password });
 export const logout = () => call('logout');
@@ -106,3 +112,5 @@ export const testConnection = () => call('test_connection');
 export const setApiBaseUrl = (url) => call('set_api_base_url', { url });
 export const downloadFile = (path, suggestedName) => call('download_file', { path, suggestedName });
 export const saveTextFile = (content, suggestedName) => call('save_text_file', { content, suggestedName });
+/** Windows toast (desktop app) or browser pop-up (web app). */
+export const showNativeNotification = (title, body, link, icon) => call('show_notification', { title, body, link, icon });

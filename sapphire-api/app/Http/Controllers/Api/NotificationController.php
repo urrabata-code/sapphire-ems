@@ -10,7 +10,7 @@ class NotificationController extends Controller
 {
     public function index(Request $request)
     {
-        $rows = AppNotification::where('user_id', $request->user()->id)->latest()->limit(30)->get()
+        $rows = AppNotification::where('user_id', $request->user()->id)->latest('id')->limit(30)->get()
             ->map(fn ($n) => [
                 'id' => $n->id, 'title' => $n->title, 'body' => $n->body, 'link' => $n->link,
                 'read' => (bool) $n->read_at, 'created_at' => $n->created_at?->toIso8601String(),

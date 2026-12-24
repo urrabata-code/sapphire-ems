@@ -16,7 +16,7 @@ class User extends Authenticatable
         'employee_code', 'login_id', 'name', 'email', 'personal_email', 'password', 'role', 'status',
         'phone', 'cnic', 'date_of_birth', 'gender', 'marital_status', 'address', 'department_id',
         'designation', 'employment_type', 'pay_type', 'shift_id', 'geofence_id', 'manager_id',
-        'hire_date', 'joining_date', 'gross_salary', 'recurring_allowance', 'bank_name', 'iban', 'avatar_path',
+        'hire_date', 'joining_date', 'gross_salary', 'recurring_allowance', 'bank_name', 'iban', 'avatar_path', 'email_prefs',
     ];
 
     protected $hidden = ['password', 'remember_token'];
@@ -31,6 +31,7 @@ class User extends Authenticatable
             'last_login_at' => 'datetime',
             'gross_salary' => 'float',
             'recurring_allowance' => 'float',
+            'email_prefs' => 'array',
         ];
     }
 
@@ -42,6 +43,39 @@ class User extends Authenticatable
         'team_lead' => 'Team Lead',
         'employee' => 'Employee',
     ];
+
+    /** Optional email categories default to on; "essential" emails are always sent. */
+    public function wantsEmail(string $category): bool
+    {
+        if (! in_array($category, \App\Services\Notifier::OPTIONAL_EMAILS, true)) {
+            return true;
+        }
+
+        return (bool) (($this->email_prefs ?? [])[$category] ?? true);
+    }
+
+    public function emailPrefs(): array
+    {
+        return collect(\App\Services\Notifier::OPTIONAL_EMAILS)->mapWithKeys(fn ($c) => [$c => $this->wantsEmail($c)])->all();
+    }
+
+    /** Next sequential employee code, e.g. "007". */
+    public static function nextEmployeeCode(): string
+    {
+        $max = (int) self::query()->selectRaw('MAX(CAST(employee_code AS UNSIGNED)) as m')->value('m');
+
+        return str_pad((string) ($max + 1), 3, '0', STR_PAD_LEFT);
+    }
+
+    /** A random, unused 5-digit Login ID. */
+    public static function newLoginId(): string
+    {
+        do {
+            $id = (string) random_int(10000, 99999);
+        } while (self::where('login_id', $id)->exists());
+
+        return $id;
+    }
 
     public function isSuperAdmin(): bool
     {

@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Event;
+use App\Models\LeaveAdjustment;
 use App\Models\LeaveRequest;
 use App\Models\LeaveType;
 use App\Models\SalaryDeduction;
@@ -99,8 +100,9 @@ class LeaveService
 
         $startYear = self::carryStartYear();
         $joined = ($user->joining_date ?? $user->hire_date ?? $user->created_at)?->year ?? $year;
+        $adjustments = LeaveAdjustment::where('user_id', $user->id)->orderBy('year')->orderBy('id')->get();
 
-        return $types->map(function (LeaveType $t) use ($user, $year, $usedIn, $startYear, $joined, $charged, $unitRows, $unitsApproved, $unitsPending, $salaryCharged) {
+        return $types->map(function (LeaveType $t) use ($user, $year, $usedIn, $startYear, $joined, $charged, $unitRows, $unitsApproved, $unitsPending, $salaryCharged, $adjustments) {
             if (in_array($t->code, LeaveRequest::UNIT_TYPES, true)) {
                 $mine = $unitRows->filter(fn ($r) => $r->leave_type_id === $t->id);
 
@@ -123,17 +125,20 @@ class LeaveService
                     'quota' => null, 'remaining' => null, 'available' => null, 'base_quota' => null, 'carried_over' => 0,
                 ];
             }
-            $base = self::quotaFor($user, $t);
+            $policy = self::quotaFor($user, $t);
+            $entitlement = fn (int $y) => self::entitlementFor($adjustments, $t->id, $y, $policy);
+            ['allowance' => $base, 'custom' => $custom, 'adjusted' => $adjusted] = $entitlement($year);
 
             $carried = 0.0;
             if ($t->carry_over_max > 0) {
                 for ($y = max($startYear, (int) $joined); $y < $year; $y++) {
-                    $available = $base + $carried;
+                    $e = $entitlement($y);
+                    $available = max(0.0, $e['allowance'] + $e['adjusted']) + $carried;
                     $carried = min((float) $t->carry_over_max, max(0.0, $available - $usedIn($t->id, $y, 'approved')));
                 }
             }
 
-            $quota = $base + $carried;
+            $quota = max(0.0, $base + $adjusted) + $carried;
             $approved = $usedIn($t->id, $year, 'approved');
             $pending = $usedIn($t->id, $year, 'pending');
             $fromUnits = $t->code === 'annual' ? $charged : 0.0;
@@ -148,6 +153,9 @@ class LeaveService
                 'notice_hours' => $t->notice_hours,
                 'requires_document_after_days' => $t->requires_document_after_days,
                 'base_quota' => $base,
+                'policy_quota' => $policy,
+                'custom_allowance' => $custom,
+                'adjusted' => $adjusted,
                 'carried_over' => $carried,
                 'is_unit' => false,
                 'used_by_wfh_half_day' => $fromUnits,
@@ -158,6 +166,25 @@ class LeaveService
                 'available' => max(0, $quota - $approved - $pending),
             ];
         })->values()->all();
+    }
+
+    /**
+     * Allowance for one leave type and year after HR changes for this employee:
+     * the latest custom allowance that started on or before $year (else the policy), plus that year's +/- days.
+     *
+     * @return array{allowance: float, custom: bool, adjusted: float}
+     */
+    public static function entitlementFor($adjustments, int $typeId, int $year, float $policy): array
+    {
+        $mine = $adjustments->where('leave_type_id', $typeId);
+        $set = $mine->where('kind', 'allowance')->filter(fn ($a) => $a->year <= $year)->sortBy([['year', 'asc'], ['id', 'asc']])->last();
+        $custom = $set !== null && $set->days !== null;
+
+        return [
+            'allowance' => $custom ? (float) $set->days : $policy,
+            'custom' => $custom,
+            'adjusted' => (float) $mine->where('kind', 'adjust')->where('year', $year)->sum('days'),
+        ];
     }
 
     /** Holiday dates (office closed) between two dates. */
@@ -356,7 +383,12 @@ class LeaveService
                 'amount' => round($daily * $toSalary, 2),
                 'reason' => "Work From Home / Half Day with no Annual Leave left ({$request->leaveType->name}, ".$request->start_date->format('d M Y').')',
             ]);
-            Notifier::user($user->id, 'Salary deduction: '.$toSalary.' day', 'Your Work From Home / Half Day was counted against salary because no Annual Leave is left.', 'leave');
+            Notifier::send($user, 'Salary deduction: '.$toSalary.' day', 'Your Work From Home / Half Day was counted against salary because no Annual Leave is left.', 'leave', [
+                'subject' => "Salary deduction: {$toSalary} day(s) for Work From Home / Half Day", 'heading' => "{$toSalary} day(s) of salary deducted", 'kicker' => 'Leave', 'tone' => 'error',
+                'intro' => 'Every 2 Work From Home / Half Days count as 1 Annual Leave day. You have no Annual Leave left, so this was taken from salary instead.',
+                'rows' => [['Request', $request->leaveType->name.' · '.$request->start_date->format('d M Y')], ['Days deducted', (string) $toSalary], ['Amount', 'PKR '.number_format(round($daily * $toSalary, 2))], ['Salary month', $request->start_date->format('F Y')]],
+                'outro' => 'Talk to HR if something looks wrong.',
+            ]);
         }
     }
 }
