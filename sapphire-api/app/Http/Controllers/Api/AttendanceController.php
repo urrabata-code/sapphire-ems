@@ -217,7 +217,48 @@ class AttendanceController extends Controller
             ->whereBetween('work_date', [$start->toDateString(), $start->copy()->endOfMonth()->toDateString()])
             ->orderByDesc('work_date')->get()->map->toApi();
 
-        return response()->json(['month' => $month, 'records' => $rows]);
+        return response()->json(['month' => $month, 'records' => $rows, 'missed_days' => $this->missedDays($request->user(), $month, $rows)]);
+    }
+
+    /**
+     * Working days this month (up to yesterday) with no check-in and no leave — they can still be
+     * turned into Annual Leave until the month ends. Only for the current month.
+     */
+    private function missedDays(User $user, string $month, $rows): array
+    {
+        if ($month !== now()->format('Y-m') || $user->isSuperAdmin()) {
+            return [];
+        }
+        $from = \Carbon\CarbonImmutable::today()->startOfMonth();
+        $joined = $user->joining_date ?? $user->hire_date;
+        if ($joined && $joined->gt($from)) {
+            $from = \Carbon\CarbonImmutable::parse($joined)->startOfDay();
+        }
+        $to = \Carbon\CarbonImmutable::yesterday();
+        if ($to->lt($from)) {
+            return [];
+        }
+        $attended = collect($rows)->pluck('work_date')->map(fn ($d) => substr((string) $d, 0, 10))->all();
+        $closed = \App\Models\Event::whereBetween('event_date', [$from->toDateString(), $to->toDateString()])
+            ->where(fn ($q) => $q->where('category', 'holiday')->orWhere('attendance_impact', 'paused'))
+            ->get()->filter(fn ($e) => $e->audience === 'all' || $e->audience === 'dept:'.$user->department_id)
+            ->map(fn ($e) => $e->event_date->toDateString())->all();
+        $leaves = \App\Models\LeaveRequest::where('user_id', $user->id)->whereIn('status', ['pending', 'approved'])
+            ->whereDate('start_date', '<=', $to->toDateString())->whereDate('end_date', '>=', $from->toDateString())->get(['start_date', 'end_date']);
+
+        $missed = [];
+        foreach (\Carbon\CarbonPeriod::create($from, $to) as $day) {
+            $d = $day->toDateString();
+            if ($day->isWeekend() || in_array($d, $attended, true) || in_array($d, $closed, true)) {
+                continue;
+            }
+            if ($leaves->contains(fn ($l) => $l->start_date->toDateString() <= $d && $l->end_date->toDateString() >= $d)) {
+                continue;
+            }
+            $missed[] = $d;
+        }
+
+        return array_reverse($missed);
     }
 
     public function daily(Request $request)

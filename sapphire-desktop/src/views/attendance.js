@@ -368,6 +368,26 @@ function dailyLogHtml(d) {
       </tbody></table></div>` : emptyState('event_busy', 'No check-ins for this date')}`;
 }
 
+/** Working days this month with no check-in and no leave: can still be turned into Annual Leave this month. */
+function missedHtml(days) {
+  if (!days.length) return '';
+  const now = new Date();
+  const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  return `<section class="m-4 p-4 rounded-DEFAULT border border-warning/40 bg-warning-container/40 flex flex-col gap-3">
+    <div class="flex items-start gap-2">
+      ${icon('event_busy', 'text-[20px] text-on-warning-container shrink-0')}
+      <div><p class="font-title text-title-sm text-light-on-surface">Missed days this month (${days.length})</p>
+      <p class="font-body text-body-sm text-light-on-surface-variant">You didn't check in on these days. You can turn them into Annual Leave until ${esc(monthEnd)}; after that they can't be changed.</p></div>
+    </div>
+    <ul class="flex flex-col divide-y divide-light-outline-variant/60">
+      ${days.map((d) => `<li class="flex flex-wrap items-center justify-between gap-2 py-2">
+        <span class="font-mono text-mono-md tabular-nums">${esc(fmtDay(d))}</span>
+        <a href="#/leave/request?type=annual&date=${esc(d)}" class="${C.btnSecondarySm}">${icon('beach_access', 'text-[18px]')}Use annual leave</a>
+      </li>`).join('')}
+    </ul>
+  </section>`;
+}
+
 function historyHtml(d) {
   return `
     <div class="p-5 border-b border-light-outline-variant flex flex-wrap items-start justify-between gap-3">
@@ -377,6 +397,7 @@ function historyHtml(d) {
       </div>
       <input id="history-month" type="month" value="${esc(d.month)}" max="${todayISO().slice(0, 7)}" class="px-3 py-1.5 rounded-DEFAULT bg-light-surface-container-lowest border border-light-outline-variant font-mono text-mono-md tabular-nums">
     </div>
+    ${missedHtml(d.missed_days || [])}
     ${d.records.length ? `<div class="overflow-x-auto"><table class="w-full text-left border-collapse">
       <thead class="bg-light-surface-container-low border-b border-light-outline-variant"><tr>
         <th scope="col" class="${C.th}">Date</th><th scope="col" class="${C.th}">Check-In</th><th scope="col" class="${C.th}">Check-Out</th><th scope="col" class="${C.th}">Geofence Status</th>

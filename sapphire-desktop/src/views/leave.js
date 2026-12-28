@@ -133,7 +133,7 @@ export async function renderLeave() {
             </article>`;
           }
           const parental = b.code === 'parental';
-          const rules = [`${fmtDays(b.base_quota ?? b.quota)} days/yr${b.custom_allowance ? ' (your personal allowance)' : ''}`, b.adjusted ? `${b.adjusted > 0 ? '+' : '−'}${fmtDays(Math.abs(b.adjusted))} adjusted by HR this year` : null, b.carried_over ? `+${fmtDays(b.carried_over)} carried over from last year` : null, b.notice_hours ? `${b.notice_hours}h advance notice required` : null, b.requires_document_after_days ? `Medical document for more than ${b.requires_document_after_days - 1} consecutive days` : null, b.code === 'sick' ? 'Approved by Team Lead' : null, b.used_by_wfh_half_day ? `${fmtDays(b.used_by_wfh_half_day)} used by Work From Home / Half Days` : null].filter(Boolean).join(' · ');
+          const rules = [`${fmtDays(b.base_quota ?? b.quota)} days/yr${b.custom_allowance ? ' (your personal allowance)' : ''}`, b.adjusted ? `${b.adjusted > 0 ? '+' : '−'}${fmtDays(Math.abs(b.adjusted))} adjusted by HR this year` : null, b.carried_over ? `+${fmtDays(b.carried_over)} carried over from last year` : null, b.requires_document_after_days ? `Medical document for more than ${b.requires_document_after_days - 1} consecutive days` : null, b.code === 'sick' ? 'Approved by Team Lead' : null, b.used_by_wfh_half_day ? `${fmtDays(b.used_by_wfh_half_day)} used by Work From Home / Half Days` : null].filter(Boolean).join(' · ');
           return `<article class="h-full ${C.card} p-5 flex flex-col justify-between gap-4">
             <div class="flex flex-col gap-2">
               <div class="flex items-center justify-between gap-2"><span class="font-title text-title-md">${esc(b.name)}</span>${pill(parental ? 'Eligible' : b.tag_label, 'success')}</div>
@@ -215,7 +215,6 @@ function typeModal(t = null) {
       ${field('Code', input('code', { placeholder: 'auto from name', mono: true }), { hint: 'Short identifier, e.g. bereavement' })}
       ${field('Days per year', input('days_per_year', { type: 'number', attrs: 'min="0" max="366"', mono: true }), { required: true })}
       ${field('Unit label', input('unit_label', { placeholder: '/ yr' }))}
-      ${field('Advance notice (hours)', input('notice_hours', { type: 'number', attrs: 'min="0"', mono: true }), { hint: '0 = no notice needed' })}
       ${field('Document required after (days)', input('requires_document_after_days', { type: 'number', attrs: 'min="1"', mono: true }), { hint: 'Empty = never required' })}
       ${field('Max carry-over (days)', input('carry_over_max', { type: 'number', attrs: 'min="0"', mono: true }))}
       ${field('Badge label', input('tag_label', { placeholder: 'Paid' }))}
@@ -233,7 +232,7 @@ function typeModal(t = null) {
       form.addEventListener('submit', async (e) => {
         e.preventDefault();
         const d = formData(form);
-        ['days_per_year', 'notice_hours', 'requires_document_after_days', 'carry_over_max'].forEach((k) => { if (d[k] !== null) d[k] = Number(d[k]); });
+        ['days_per_year', 'requires_document_after_days', 'carry_over_max'].forEach((k) => { if (d[k] !== null) d[k] = Number(d[k]); });
         await withBusy(form.querySelector('[type=submit]'), async () => {
           try { const r = t ? await put(`/leave-types/${t.id}`, d) : await post('/leave-types', d); toast(r.message); close(); await loadLookups(); renderLeave(); } catch (err) { showErrors(form, err); }
         });

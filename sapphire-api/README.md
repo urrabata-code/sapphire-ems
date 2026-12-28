@@ -59,6 +59,12 @@ Sign-in screen → **Register yourself**: a new joiner enters their details and 
 **Review** lets them set role, department, line manager, shift, work location, joining date and salary, then **Approve & create account**. The person signs in with their own email (or the Login ID they are emailed) and the password they chose. **Reject** (optional reason) emails them instead.
 Only a Super Admin can approve someone as HR Manager; nobody can self-register as Super Admin. Sign-ups are limited to 10 per 10 minutes per IP.
 
+## Leave dates
+
+- **No advance notice** is required for any leave type (the `notice_hours` value in the database is ignored).
+- **Missed a day?** Employees and Team Leads can turn a working day they didn't check in into Annual Leave (or Sick Leave) **until the end of that month**. Attendance → *Missed days this month* lists those days with a "Use annual leave" button. Past days from an earlier month are refused, and leave can't cover a day the person checked in.
+- The request still goes to the normal approver; approval may happen after the month ends.
+
 ## Per-employee leave
 
 Employee profile → **Leave** tab → **Adjust leave** (HR Manager / Super Admin):

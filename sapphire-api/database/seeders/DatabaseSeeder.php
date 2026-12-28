@@ -42,7 +42,7 @@ class DatabaseSeeder extends Seeder
         // Migrations pre-insert WFH / Half Day for existing installs; recreate in display order.
         LeaveType::whereIn('code', ['wfh', 'half_day'])->delete();
         $annual = LeaveType::create(['name' => 'Annual Leave', 'code' => 'annual', 'days_per_year' => 12, 'unit_label' => '/ yr', 'tag_label' => 'Paid',
-            'description' => '12 days per year. Approved by HR Manager. 48h advance notice required. Every 2 Work From Home / Half Days also use 1 annual day.', 'notice_hours' => 48, 'carry_over_max' => 0]);
+            'description' => '12 days per year. Approved by HR Manager. Missed days can be turned into Annual Leave within the same month. Every 2 Work From Home / Half Days also use 1 annual day.', 'notice_hours' => 0, 'carry_over_max' => 0]);
         $sick = LeaveType::create(['name' => 'Sick Leave', 'code' => 'sick', 'days_per_year' => 10, 'unit_label' => '/ yr', 'tag_label' => 'Paid',
             'description' => '10 days per year. Approved by your Team Lead. Medical document required for more than 2 consecutive days. Unused days carry over to next year.',
             'requires_document_after_days' => 3, 'carry_over_max' => 365]);

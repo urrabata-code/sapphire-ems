@@ -2,7 +2,7 @@ import { get, post } from '../api.js';
 import { state } from '../state.js';
 import { newPage } from '../shell.js';
 import { navigate } from '../router.js';
-import { C, esc, icon, field, input, select, textarea, formData, showErrors, withBusy, toast, loading, errorBlock, readFileBase64, fmtDays, fmtDay } from '../ui.js';
+import { C, esc, icon, field, input, select, textarea, formData, showErrors, withBusy, toast, loading, errorBlock, readFileBase64, fmtDays, fmtDay, todayISO } from '../ui.js';
 
 const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
@@ -13,6 +13,7 @@ function defaultStart() {
 }
 
 export async function renderLeaveRequest() {
+  const monthStart = `${todayISO().slice(0, 7)}-01`; // past days allowed within the current month only
   const params = new URLSearchParams(location.hash.split('?')[1] || '');
   const root = newPage('Request Leave');
   root.innerHTML = loading();
@@ -48,8 +49,8 @@ export async function renderLeaveRequest() {
               <span id="type-hint" class="${C.hint}"></span>
             </label>
             <div data-duration-wrap class="hidden">${field('Which half?', select('duration_type', [['full', 'Full Day(s)'], ['first_half', 'First Half (morning)'], ['second_half', 'Second Half (afternoon)']], 'full'), { required: true, hint: 'Every 2 Half Days / Work From Home days = 1 Annual Leave day.' })}</div>
-            ${field('Start Date', input('start_date', { type: 'date', value: iso(start), attrs: `min="${iso(new Date())}"` }), { required: true, hint: 'First working day of your absence.' })}
-            ${field('End Date', input('end_date', { type: 'date', value: iso(end), attrs: `min="${iso(new Date())}"` }), { required: true, hint: 'Weekends and company holidays are excluded automatically.' })}
+            ${field('Start Date', input('start_date', { type: 'date', value: iso(start), attrs: `min="${monthStart}"` }), { required: true, hint: 'Missed a day? You can pick past days from this month.' })}
+            ${field('End Date', input('end_date', { type: 'date', value: iso(end), attrs: `min="${monthStart}"` }), { required: true, hint: 'Weekends and company holidays are excluded automatically.' })}
             ${field('Reason for Leave', textarea('reason', { rows: 3, placeholder: 'Briefly explain your leave request for your line manager...' }), { required: true, span: 'sm:col-span-2', hint: `Visible to your reporting manager${manager ? ` (${manager.name})` : ''} and HR Admin.` })}
           </div>
         </section>

@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Attendance;
 use App\Models\Event;
 use App\Models\LeaveAdjustment;
 use App\Models\LeaveRequest;
@@ -255,11 +256,29 @@ class LeaveService
             }
         }
 
-        if ($type->notice_hours > 0) {
-            $hoursAhead = now()->diffInHours(CarbonImmutable::parse($input['start_date'])->startOfDay(), false);
-            $checks[] = $hoursAhead >= $type->notice_hours
-                ? ['ok' => true, 'key' => 'notice', 'label' => "{$type->notice_hours}-hour advance notice met"]
-                : ['ok' => false, 'key' => 'notice', 'label' => "Requires {$type->notice_hours} hours advance notice"];
+        // Advance notice is no longer required (policy change, Dec 2026): leave_types.notice_hours is ignored.
+
+        // Past days (e.g. a missed day turned into Annual Leave) can be requested only within the current month.
+        $today = CarbonImmutable::today();
+        $start = CarbonImmutable::parse($input['start_date']);
+        if ($start->lt($today)) {
+            $monthStart = $today->startOfMonth();
+            if ($start->lt($monthStart)) {
+                $checks[] = ['ok' => false, 'key' => 'past', 'label' => 'Past days can only be requested in the same month (from '.$monthStart->format('d M').' onward)'];
+            } else {
+                $checks[] = ['ok' => true, 'key' => 'past', 'label' => 'Past day(s) within this month'];
+            }
+        }
+        // A full-day leave can only cover days the employee did not check in.
+        if (in_array($type->code, ['annual', 'sick'], true) && $start->lte($today)) {
+            $lastDay = CarbonImmutable::parse($input['end_date'])->min($today);
+            $checkedIn = Attendance::where('user_id', $user->id)->whereNotNull('check_in_at')
+                ->whereDate('work_date', '>=', $start->toDateString())->whereDate('work_date', '<=', $lastDay->toDateString())
+                ->orderBy('work_date')->pluck('work_date')
+                ->map(fn ($d) => CarbonImmutable::parse($d)->format('d M'))->unique()->values();
+            if ($checkedIn->isNotEmpty()) {
+                $checks[] = ['ok' => false, 'key' => 'attended', 'label' => 'You checked in on '.$checkedIn->implode(', ').' — leave can only cover days you missed'];
+            }
         }
 
         $conversion = null;
@@ -294,9 +313,10 @@ class LeaveService
 
         $ok = collect($checks)->every(fn ($c) => $c['ok']);
         $summaryParts = [];
-        if ($type->notice_hours > 0) {
-            $summaryParts[] = "{$type->notice_hours}h notice met";
-        } elseif ($type->requires_document_after_days) {
+        if ($start->lt($today)) {
+            $summaryParts[] = 'Past day(s) this month';
+        }
+        if ($type->requires_document_after_days) {
             $summaryParts[] = $calendarDays >= $type->requires_document_after_days ? 'Medical document attached' : 'No document needed';
         }
         $summaryParts[] = $isUnit ? $conversion['short'] : 'Balance OK';
